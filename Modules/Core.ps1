@@ -6,7 +6,7 @@ function Show-Banner {
     Clear-Host
     Write-Host ""
     Write-Host "=============================================================" -ForegroundColor Cyan
-    Write-Host "                 Orbit Tune 0.23.3.77" -ForegroundColor Green
+    Write-Host "                 Orbit Tune 0.23.3.78" -ForegroundColor Green
     Write-Host "=============================================================" -ForegroundColor Cyan
     Write-Host ""
 }

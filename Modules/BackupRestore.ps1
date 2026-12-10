@@ -126,7 +126,7 @@ function New-SlxdeBackup {
             Created               = (Get-Date).ToString("yyyy-MM-dd HH:mm:ss")
             ComputerName          = $env:COMPUTERNAME
             User                  = $env:USERNAME
-            OptimizerVersion      = "0.23.3.77"
+            OptimizerVersion      = "0.23.3.78"
             BackupPath            = $BackupDir
         }
 

@@ -384,7 +384,7 @@ function slug(value){return value.toLowerCase().replace(/[^a-z0-9]+/g,'-')}
 function escapeHtml(value){return String(value||'').replace(/[&<>'"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[ch]))}
 
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.querySelector('#info-drawer')?.hidden)closeInfoDrawer()});
-state.page=savedStartPage();applySavedSettings();render();host?.postMessage({type:'ready'});if(!host){state.system={cpu:'12th Gen Intel Core i7-12700K',gpu:'AMD Radeon RX 9070 XT',memory:'32 GB',windows:'Windows 11 Home 25H2',version:'0.23.3.77',administrator:true,performanceMode:false,performanceSessionActive:false,backupCount:11,antiCheats:['Riot Vanguard']};setInterval(()=>handleMessage({type:'telemetry',payload:{cpu:8+Math.random()*9,gpu:Math.random()*6,memory:31+Math.random()*2,activeGames:0}}),1000);render()}
+state.page=savedStartPage();applySavedSettings();render();host?.postMessage({type:'ready'});if(!host){state.system={cpu:'12th Gen Intel Core i7-12700K',gpu:'AMD Radeon RX 9070 XT',memory:'32 GB',windows:'Windows 11 Home 25H2',version:'0.23.3.78',administrator:true,performanceMode:false,performanceSessionActive:false,backupCount:11,antiCheats:['Riot Vanguard']};setInterval(()=>handleMessage({type:'telemetry',payload:{cpu:8+Math.random()*9,gpu:Math.random()*6,memory:31+Math.random()*2,activeGames:0}}),1000);render()}
 
 const renderPageContent = render;
 render = function(){

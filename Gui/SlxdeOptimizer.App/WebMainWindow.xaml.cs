@@ -260,7 +260,7 @@ public partial class WebMainWindow : Window
                 await Task.Delay(60);
                 SetCloaked(false);
             };
-            Browser.Source = new Uri("https://orbit.local/index.html?rev=20261210-77");
+            Browser.Source = new Uri("https://orbit.local/index.html?rev=20261210-78");
         }
         catch
         {
@@ -754,7 +754,7 @@ public partial class WebMainWindow : Window
         return new
         {
             cpu = CleanHardwareName(cpu), gpu = CleanHardwareName(gpu), memory = $"{Math.Max(1, Math.Round(ramGb)):0} GB", windows,
-            version = Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "0.23.3.77",
+            version = Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "0.23.3.78",
             administrator = new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator),
             performanceMode = PerformanceModeEnabled(), performanceSessionActive = PerformanceSessionEnabled(), backupCount = BackupCount(), managed = ReadManagedStates(), antiCheats = DetectAntiCheats(), autostart = AutostartEnabled()
         };
@@ -1193,7 +1193,7 @@ public partial class WebMainWindow : Window
 
     private void GetWebView2_Click(object sender, RoutedEventArgs e)
     {
-        // The pre-redesign compatibility interface was retired in 0.23.3.77; the
+        // The pre-redesign compatibility interface was retired in 0.23.3.78; the
         // WebView2 runtime ships with Windows 11 and can be repaired from Microsoft.
         Process.Start(new ProcessStartInfo("https://developer.microsoft.com/microsoft-edge/webview2/") { UseShellExecute = true });
     }

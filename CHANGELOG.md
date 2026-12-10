@@ -1,3 +1,7 @@
+## 0.23.3.78 — First public build of the 0.23.3 line
+
+- Same app as 0.23.3.77. Released under a new number because the 0.23.3.77 release build stopped on a test that broke with Windows line endings (now fixed).
+
 ## 0.23.3.77 — Welcome screen and GPU header
 
 - **New welcome screen:** much bigger logo with orbit rings and a glow, a large Orbit Tune wordmark, drifting stars, and a load animation (logo spins in, title sharpens, text and button rise in, shine across the button). Continue fades it out and plays the app intro.
