@@ -3,174 +3,294 @@
 # Requested Windows tweak actions
 # =====================================================
 
+function Get-OrbitBackgroundAppsBackupPath {
+    $Dir = Join-Path $env:ProgramData 'Orbit Tune\Backups'
+    New-Item -ItemType Directory -Path $Dir -Force | Out-Null
+    return Join-Path $Dir 'background-app-permissions.json'
+}
+
+function Get-OrbitRegistryValueState {
+    param([string]$Path, [string]$Name)
+    if (!(Test-Path -LiteralPath $Path)) {
+        return [pscustomobject]@{ Exists = $false; Value = $null }
+    }
+    $Key = Get-Item -LiteralPath $Path -ErrorAction SilentlyContinue
+    if (!$Key -or !($Key.GetValueNames() -contains $Name)) {
+        return [pscustomobject]@{ Exists = $false; Value = $null }
+    }
+    return [pscustomobject]@{ Exists = $true; Value = $Key.GetValue($Name) }
+}
+
 function Disable-BackgroundApps {
     try {
-        New-Item -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\BackgroundAccessApplications" -Force | Out-Null
-        New-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\BackgroundAccessApplications" -Name "GlobalUserDisabled" -Value 1 -PropertyType DWord -Force | Out-Null
-        Write-Log "Background apps disabled"
-        return "Success"
+        $Root = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\BackgroundAccessApplications'
+        $BackupPath = Get-OrbitBackgroundAppsBackupPath
+
+        # Only target well-known non-essential Store apps. Core gaming, sign-in,
+        # security and Windows infrastructure packages are deliberately excluded.
+        $TargetPatterns = @(
+            'Microsoft.BingWeather*',
+            'Microsoft.BingNews*',
+            'Microsoft.WindowsMaps*',
+            'Microsoft.GetHelp*',
+            'Microsoft.Getstarted*',
+            'Microsoft.WindowsFeedbackHub*',
+            'Microsoft.MicrosoftSolitaireCollection*',
+            'Microsoft.People*',
+            'Microsoft.WindowsAlarms*',
+            'Microsoft.WindowsCalculator*',
+            'Microsoft.WindowsCamera*',
+            'Microsoft.WindowsNotepad*',
+            'Microsoft.WindowsSoundRecorder*',
+            'Microsoft.XboxApp*',
+            'Microsoft.GamingApp*'
+        )
+
+        Confirm-OrbitRegKey -Path $Root
+        $Global = Get-OrbitRegistryValueState -Path $Root -Name 'GlobalUserDisabled'
+        $Entries = @()
+        $Changed = 0
+
+        foreach ($Key in @(Get-ChildItem -LiteralPath $Root -ErrorAction SilentlyContinue)) {
+            $Name = $Key.PSChildName
+            $Match = $false
+            foreach ($Pattern in $TargetPatterns) {
+                if ($Name -like $Pattern) { $Match = $true; break }
+            }
+            if (!$Match) { continue }
+
+            $Disabled = Get-OrbitRegistryValueState -Path $Key.PSPath -Name 'Disabled'
+            $DisabledByUser = Get-OrbitRegistryValueState -Path $Key.PSPath -Name 'DisabledByUser'
+            $Entries += [pscustomobject]@{
+                Name = $Name
+                DisabledExisted = [bool]$Disabled.Exists
+                DisabledValue = $Disabled.Value
+                DisabledByUserExisted = [bool]$DisabledByUser.Exists
+                DisabledByUserValue = $DisabledByUser.Value
+            }
+
+            New-ItemProperty -LiteralPath $Key.PSPath -Name 'Disabled' -Value 1 -PropertyType DWord -Force | Out-Null
+            New-ItemProperty -LiteralPath $Key.PSPath -Name 'DisabledByUser' -Value 1 -PropertyType DWord -Force | Out-Null
+            $Changed++
+        }
+
+        [pscustomobject]@{
+            Version = 1
+            CapturedAt = (Get-Date).ToString('o')
+            GlobalUserDisabledExisted = [bool]$Global.Exists
+            GlobalUserDisabledValue = $Global.Value
+            Entries = $Entries
+        } | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $BackupPath -Encoding UTF8
+
+        # Do not force the global kill-switch. This keeps core Store apps and gaming
+        # infrastructure under their existing Windows-managed permissions.
+        if ($Global.Exists -and [int]$Global.Value -eq 1) {
+            Write-Log "Background app restriction already globally enabled before Orbit; left unchanged"
+        }
+
+        Write-Log "Restricted background activity for $Changed supported non-essential Store app registrations"
+        if ($Changed -eq 0) {
+            return 'Success - no matching supported background-app registrations were found. Nothing needed changing.'
+        }
+        return "Success - restricted background activity for $Changed supported non-essential Store app registrations."
     }
     catch {
-        Write-Log "Failed to disable background apps: $($_.Exception.Message)" "ERROR"
-        return "Failed"
+        Write-Log "Failed to restrict background apps: $($_.Exception.Message)" "ERROR"
+        return "Failed: $($_.Exception.Message)"
     }
 }
 
-function Disable-LocationTracking {
+function Restore-GuiBackgroundApps {
     try {
-        New-Item -Path "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\location" -Force | Out-Null
-        New-ItemProperty -Path "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\location" -Name "Value" -Value "Deny" -PropertyType String -Force | Out-Null
-        Write-Log "Location tracking disabled"
-        return "Success"
+        $Root = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\BackgroundAccessApplications'
+        $BackupPath = Get-OrbitBackgroundAppsBackupPath
+        if (!(Test-Path -LiteralPath $BackupPath)) {
+            return 'Success - no Orbit background-app backup was found; nothing to restore.'
+        }
+
+        $Backup = Get-Content -LiteralPath $BackupPath -Raw | ConvertFrom-Json
+        foreach ($Entry in @($Backup.Entries)) {
+            $Path = Join-Path $Root ([string]$Entry.Name)
+            if (!(Test-Path -LiteralPath $Path)) { continue }
+
+            if ([bool]$Entry.DisabledExisted) {
+                New-ItemProperty -LiteralPath $Path -Name 'Disabled' -Value ([int]$Entry.DisabledValue) -PropertyType DWord -Force | Out-Null
+            } else {
+                Remove-ItemProperty -LiteralPath $Path -Name 'Disabled' -ErrorAction SilentlyContinue
+            }
+
+            if ([bool]$Entry.DisabledByUserExisted) {
+                New-ItemProperty -LiteralPath $Path -Name 'DisabledByUser' -Value ([int]$Entry.DisabledByUserValue) -PropertyType DWord -Force | Out-Null
+            } else {
+                Remove-ItemProperty -LiteralPath $Path -Name 'DisabledByUser' -ErrorAction SilentlyContinue
+            }
+        }
+
+        # This feature no longer changes GlobalUserDisabled, but restore its captured
+        # state anyway so backups remain exact if a future implementation touches it.
+        if ([bool]$Backup.GlobalUserDisabledExisted) {
+            New-ItemProperty -Path $Root -Name 'GlobalUserDisabled' -Value ([int]$Backup.GlobalUserDisabledValue) -PropertyType DWord -Force | Out-Null
+        } else {
+            Remove-ItemProperty -Path $Root -Name 'GlobalUserDisabled' -ErrorAction SilentlyContinue
+        }
+
+        Remove-Item -LiteralPath $BackupPath -Force -ErrorAction SilentlyContinue
+        Write-Log 'Background app permissions restored to their captured pre-Orbit values'
+        return 'Success - background app permissions restored to their previous values.'
+    }
+    catch { return "Failed: $($_.Exception.Message)" }
+}
+
+function Repair-GuiWindowsMediaPlayback {
+    try {
+        $Root = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\BackgroundAccessApplications'
+        $BackupPath = Get-OrbitBackgroundAppsBackupPath
+        $MediaPatterns = @('Microsoft.Windows.Photos*','Microsoft.Clipchamp*','Microsoft.ZuneVideo*','Microsoft.ZuneMusic*')
+        $Restored = 0
+
+        if (Test-Path -LiteralPath $BackupPath) {
+            $Backup = Get-Content -LiteralPath $BackupPath -Raw | ConvertFrom-Json
+            foreach ($Entry in @($Backup.Entries)) {
+                $MatchesMedia = $false
+                foreach ($Pattern in $MediaPatterns) {
+                    if ([string]$Entry.Name -like $Pattern) { $MatchesMedia = $true; break }
+                }
+                if (!$MatchesMedia) { continue }
+
+                $Path = Join-Path $Root ([string]$Entry.Name)
+                if (!(Test-Path -LiteralPath $Path)) { continue }
+                if ([bool]$Entry.DisabledExisted) {
+                    New-ItemProperty -LiteralPath $Path -Name 'Disabled' -Value ([int]$Entry.DisabledValue) -PropertyType DWord -Force | Out-Null
+                } else {
+                    Remove-ItemProperty -LiteralPath $Path -Name 'Disabled' -ErrorAction SilentlyContinue
+                }
+                if ([bool]$Entry.DisabledByUserExisted) {
+                    New-ItemProperty -LiteralPath $Path -Name 'DisabledByUser' -Value ([int]$Entry.DisabledByUserValue) -PropertyType DWord -Force | Out-Null
+                } else {
+                    Remove-ItemProperty -LiteralPath $Path -Name 'DisabledByUser' -ErrorAction SilentlyContinue
+                }
+                $Restored++
+            }
+        }
+
+        Write-Log "Restored background permissions for $Restored Orbit-managed Windows media app registrations"
+        return "Windows media app permissions restored for $Restored registrations. Restart Windows, then test Media Player or Films & TV again."
     }
     catch {
-        Write-Log "Failed to disable location tracking: $($_.Exception.Message)" "ERROR"
-        return "Failed"
+        Write-Log "Failed to restore Windows media app permissions: $($_.Exception.Message)" "ERROR"
+        return "Failed: $($_.Exception.Message)"
     }
+}
+
+function Get-OrbitUsbPowerBackupPath {
+    $Dir = Join-Path $env:ProgramData 'Orbit Tune\Backups'
+    New-Item -ItemType Directory -Path $Dir -Force | Out-Null
+    return Join-Path $Dir 'usb-input-power.json'
+}
+
+function Get-OrbitActivePowerSchemeGuid {
+    try {
+        $Text = (& powercfg /getactivescheme 2>$null | Out-String)
+        $Match = [regex]::Match($Text, '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}')
+        if ($Match.Success) { return $Match.Value.ToLowerInvariant() }
+    } catch {}
+    return $null
+}
+
+function Get-OrbitUsbSelectiveSuspendState {
+    $SchemeGuid = Get-OrbitActivePowerSchemeGuid
+    if (!$SchemeGuid) { return $null }
+    $SubGroup = '2a737441-1930-4402-8d77-b2bebba308a3'
+    $Setting = '48e6b7a6-50f5-4782-a5d4-53bb8f07e226'
+    $RegPath = "HKLM:\SYSTEM\CurrentControlSet\Control\Power\User\PowerSchemes\$SchemeGuid\$SubGroup\$Setting"
+    $AcExists = $false; $DcExists = $false; $AcValue = $null; $DcValue = $null
+    if (Test-Path $RegPath) {
+        $Key = Get-Item -Path $RegPath -ErrorAction SilentlyContinue
+        if ($Key) {
+            $Names = @($Key.GetValueNames())
+            $AcExists = $Names -contains 'ACSettingIndex'
+            $DcExists = $Names -contains 'DCSettingIndex'
+            if ($AcExists) { $AcValue = [int]$Key.GetValue('ACSettingIndex') }
+            if ($DcExists) { $DcValue = [int]$Key.GetValue('DCSettingIndex') }
+        }
+    }
+    return [pscustomobject]@{ SchemeGuid=$SchemeGuid; RegistryPath=$RegPath; AcExisted=$AcExists; AcValue=$AcValue; DcExisted=$DcExists; DcValue=$DcValue }
 }
 
 function Disable-USBPowerSaving {
     try {
-        # Some Windows builds reject the SUB_USB aliases and print "Invalid Parameters".
-        # These commands are safe but optional, so output/errors are suppressed.
-        cmd /c "powercfg -setacvalueindex SCHEME_CURRENT SUB_USB USBSELECTIVE 0 >nul 2>nul"
-        cmd /c "powercfg -setdcvalueindex SCHEME_CURRENT SUB_USB USBSELECTIVE 0 >nul 2>nul"
-        cmd /c "powercfg /setactive SCHEME_CURRENT >nul 2>nul"
+        if (!(Assert-Admin)) { return "Failed - run the app as Administrator" }
+        $BackupPath = Get-OrbitUsbPowerBackupPath
 
-        # Device-level USB power saving where supported.
-        $UsbDevices = Get-CimInstance MSPower_DeviceEnable -Namespace root\wmi -ErrorAction SilentlyContinue
-        foreach ($Device in $UsbDevices) {
-            $Device.Enable = $false
-            Set-CimInstance -InputObject $Device -ErrorAction SilentlyContinue | Out-Null
+        if (!(Test-Path -LiteralPath $BackupPath)) {
+            $PowerState = Get-OrbitUsbSelectiveSuspendState
+            $DeviceStates = @(
+                Get-CimInstance MSPower_DeviceEnable -Namespace root\wmi -ErrorAction SilentlyContinue |
+                    Where-Object { $_.InstanceName -match '^(USB|HID)\\' } |
+                    ForEach-Object { [pscustomobject]@{ InstanceName=[string]$_.InstanceName; Enable=[bool]$_.Enable } }
+            )
+            [pscustomobject]@{
+                Power = $PowerState
+                Devices = $DeviceStates
+                SavedUtc = [DateTimeOffset]::UtcNow.ToString('O')
+            } | ConvertTo-Json -Depth 7 | Set-Content -LiteralPath $BackupPath -Encoding UTF8
         }
 
-        Write-Log "USB power saving disabled"
-        return "Success"
+        $SubGroup = '2a737441-1930-4402-8d77-b2bebba308a3'
+        $Setting = '48e6b7a6-50f5-4782-a5d4-53bb8f07e226'
+        & powercfg /setacvalueindex SCHEME_CURRENT $SubGroup $Setting 0 2>$null | Out-Null
+        & powercfg /setdcvalueindex SCHEME_CURRENT $SubGroup $Setting 0 2>$null | Out-Null
+        & powercfg /setactive SCHEME_CURRENT 2>$null | Out-Null
+
+        $Targets = Get-CimInstance MSPower_DeviceEnable -Namespace root\wmi -ErrorAction SilentlyContinue |
+            Where-Object { $_.InstanceName -match '^(USB|HID)\\' }
+        foreach ($Device in $Targets) {
+            if ($Device.Enable) {
+                $Device.Enable = $false
+                Set-CimInstance -InputObject $Device -ErrorAction SilentlyContinue | Out-Null
+            }
+        }
+
+        Write-Log "USB selective suspend and USB/HID device power saving disabled"
+        return "Success - USB selective suspend and supported USB/HID input-device power saving disabled."
     }
     catch {
         Write-Log "Failed to disable USB power saving: $($_.Exception.Message)" "ERROR"
-        return "Failed"
+        return "Failed: $($_.Exception.Message)"
     }
 }
 
-function Disable-StartupDelay {
+function Restore-USBPowerSaving {
     try {
-        New-Item -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Serialize" -Force | Out-Null
-        New-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Serialize" -Name "StartupDelayInMSec" -Value 0 -PropertyType DWord -Force | Out-Null
-        Write-Log "Startup delay disabled"
-        return "Success"
-    }
-    catch {
-        Write-Log "Failed to disable startup delay: $($_.Exception.Message)" "ERROR"
-        return "Failed"
-    }
-}
+        if (!(Assert-Admin)) { return "Failed - run the app as Administrator" }
+        $BackupPath = Get-OrbitUsbPowerBackupPath
+        if (!(Test-Path -LiteralPath $BackupPath)) { return "Failed - no Orbit Tune USB power backup was found." }
+        $State = Get-Content -LiteralPath $BackupPath -Raw | ConvertFrom-Json
 
-function Set-ExplorerThisPC {
-    try {
-        New-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" -Name "LaunchTo" -Value 1 -PropertyType DWord -Force | Out-Null
-        Write-Log "Explorer set to This PC"
-        return "Success"
-    }
-    catch {
-        Write-Log "Failed to set Explorer to This PC: $($_.Exception.Message)" "ERROR"
-        return "Failed"
-    }
-}
+        if ($State.Power -and $State.Power.SchemeGuid) {
+            $SubGroup = '2a737441-1930-4402-8d77-b2bebba308a3'
+            $Setting = '48e6b7a6-50f5-4782-a5d4-53bb8f07e226'
+            $Scheme = [string]$State.Power.SchemeGuid
+            if ([bool]$State.Power.AcExisted) { & powercfg /setacvalueindex $Scheme $SubGroup $Setting ([int]$State.Power.AcValue) 2>$null | Out-Null }
+            elseif ($State.Power.RegistryPath -and (Test-Path ([string]$State.Power.RegistryPath))) { Remove-ItemProperty -Path ([string]$State.Power.RegistryPath) -Name 'ACSettingIndex' -ErrorAction SilentlyContinue }
+            if ([bool]$State.Power.DcExisted) { & powercfg /setdcvalueindex $Scheme $SubGroup $Setting ([int]$State.Power.DcValue) 2>$null | Out-Null }
+            elseif ($State.Power.RegistryPath -and (Test-Path ([string]$State.Power.RegistryPath))) { Remove-ItemProperty -Path ([string]$State.Power.RegistryPath) -Name 'DCSettingIndex' -ErrorAction SilentlyContinue }
+            if ((Get-OrbitActivePowerSchemeGuid) -eq $Scheme) { & powercfg /setactive $Scheme 2>$null | Out-Null }
+        }
 
-function Enable-RightClickEndTask {
-    try {
-        New-Item -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\TaskbarDeveloperSettings" -Force | Out-Null
-        New-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\TaskbarDeveloperSettings" -Name "TaskbarEndTask" -Value 1 -PropertyType DWord -Force | Out-Null
-        Write-Log "Right-click End Task enabled"
-        return "Success"
-    }
-    catch {
-        Write-Log "Failed to enable right-click End Task: $($_.Exception.Message)" "ERROR"
-        return "Failed"
-    }
-}
-
-function Reduce-MouseHoverTime {
-    try {
-        New-ItemProperty -Path "HKCU:\Control Panel\Mouse" -Name "MouseHoverTime" -Value "100" -PropertyType String -Force | Out-Null
-        Write-Log "Mouse hover time reduced"
-        return "Success"
-    }
-    catch {
-        Write-Log "Failed to reduce mouse hover time: $($_.Exception.Message)" "ERROR"
-        return "Failed"
-    }
-}
-
-function Open-DisplaySettings {
-    Start-Process "ms-settings:display-advanced"
-    Write-Log "Opened advanced display settings"
-    return "Opened"
-}
-
-function Open-StartupApps {
-    Start-Process "ms-settings:startupapps"
-    Write-Log "Opened startup apps settings"
-    return "Opened"
-}
-
-function Show-WindowsTweaksMenu {
-
-    while ($true) {
-        Show-Banner
-        Write-Host "Windows Tweaks" -ForegroundColor Yellow
-        Write-Host ""
-        if (Get-Command Write-LaptopCoolingTopNote -ErrorAction SilentlyContinue) { Write-LaptopCoolingTopNote }
-
-        Write-Host "  1. Create / Load SLXDE Power Plan"
-        Write-Host "  2. Load Balanced Power Plan"
-        Write-Host "  3. Disable Background Apps"
-        Write-Host "  4. Disable Location Tracking"
-        Write-Host "  5. Disable USB Power Saving"
-        Write-Host "  6. Disable Startup Apps Delay"
-        Write-Host "  7. Open Max Refresh Rate Settings"
-        Write-Host "  8. Open Startup Apps Settings"
-        Write-Host ""
-        Write-Host "  A. Apply All Safe Windows Tweaks"
-        Write-Host "  0. Back"
-        Write-Host ""
-
-        $Choice = Read-Host "Select"
-
-        switch ($Choice.ToUpper()) {
-            "1" { Write-Status "SLXDE Power Plan" (New-SlxdePowerPlan) "Green"; Pause-App }
-            "2" { Write-Status "Balanced Power Plan" (Set-BalancedPowerPlan) "Green"; Pause-App }
-            "3" { Write-Status "Disable Background Apps" (Disable-BackgroundApps) "Green"; Pause-App }
-            "4" { Write-Status "Disable Location" (Disable-LocationTracking) "Green"; Pause-App }
-            "5" { Write-Status "Disable USB Power Saving" (Disable-USBPowerSaving) "Green"; Pause-App }
-            "6" { Write-Status "Disable Startup Delay" (Disable-StartupDelay) "Green"; Pause-App }
-            "7" { Write-Status "Display Settings" (Open-DisplaySettings) "Yellow"; Pause-App }
-            "8" { Write-Status "Startup Apps Settings" (Open-StartupApps) "Yellow"; Pause-App }
-
-            "A" {
-                Show-Banner
-                Write-Host "Applying safe Windows tweaks..." -ForegroundColor Yellow
-                Write-Host ""
-
-                Write-Status "Restore Point" (New-OptimizerRestorePoint) "Green"
-                Write-Status "SLXDE Power Plan" (New-SlxdePowerPlan) "Green"
-                Write-Status "Disable Background Apps" (Disable-BackgroundApps) "Green"
-                Write-Status "Disable Location" (Disable-LocationTracking) "Green"
-                Write-Status "Disable USB Power Saving" (Disable-USBPowerSaving) "Green"
-                Write-Status "Disable Startup Delay" (Disable-StartupDelay) "Green"
-
-                Write-Host ""
-                Write-Host "Done. Some changes may require sign-out or restart." -ForegroundColor Yellow
-                Pause-App
-            }
-
-            "0" { return }
-
-            default {
-                Write-Host "Invalid option." -ForegroundColor Red
-                Pause-App
+        $CurrentDevices = @(Get-CimInstance MSPower_DeviceEnable -Namespace root\wmi -ErrorAction SilentlyContinue)
+        foreach ($Saved in @($State.Devices)) {
+            $Current = $CurrentDevices | Where-Object { $_.InstanceName -eq [string]$Saved.InstanceName } | Select-Object -First 1
+            if ($Current) {
+                $Current.Enable = [bool]$Saved.Enable
+                Set-CimInstance -InputObject $Current -ErrorAction SilentlyContinue | Out-Null
             }
         }
+
+        Remove-Item -LiteralPath $BackupPath -Force -ErrorAction SilentlyContinue
+        Write-Log "USB/HID power settings restored from exact backup"
+        return "Success - exact pre-Orbit USB selective-suspend and USB/HID device power states restored."
     }
+    catch { return "Failed: $($_.Exception.Message)" }
 }
+

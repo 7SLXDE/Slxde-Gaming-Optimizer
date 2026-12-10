@@ -1,0 +1,78 @@
+﻿<Window x:Class="SlxdeOptimizer.App.WebMainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
+        Title="Orbit Tune"
+        Width="1280" Height="800"
+        MinWidth="1280" MinHeight="800"
+        WindowStartupLocation="CenterScreen"
+        ResizeMode="NoResize"
+        WindowStyle="None"
+        BorderBrush="#342146"
+        BorderThickness="1"
+        Background="#0D0918"
+        Icon="Assets/Brand/orbit_tune.ico">
+    <Window.Resources>
+        <Style x:Key="OrbitTitleButton" TargetType="Button">
+            <Setter Property="Width" Value="38"/>
+            <Setter Property="Height" Value="28"/>
+            <Setter Property="Foreground" Value="#A99DB5"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="FontFamily" Value="Segoe UI"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="ButtonSurface" Background="{TemplateBinding Background}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#21182D"/>
+                    <Setter Property="Foreground" Value="#F4ECFA"/>
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                    <Setter Property="Background" Value="#2A1C39"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="OrbitCloseButton" TargetType="Button" BasedOn="{StaticResource OrbitTitleButton}">
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#B53257"/>
+                    <Setter Property="Foreground" Value="White"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+    </Window.Resources>
+    <Grid Background="#0D0918">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="28"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <Border Grid.Row="0" Background="#120D20" BorderThickness="0"
+                MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
+            <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="38"/><ColumnDefinition Width="38"/></Grid.ColumnDefinitions>
+                <Button Grid.Column="1" Content="—" Click="Minimise_Click" Style="{StaticResource OrbitTitleButton}"/>
+                <Button Grid.Column="2" Content="×" Click="Close_Click" FontSize="17" Style="{StaticResource OrbitCloseButton}"/>
+            </Grid>
+        </Border>
+        <wv2:WebView2 Grid.Row="1" x:Name="Browser" />
+        <Border Grid.Row="1" x:Name="FallbackPanel" Visibility="Collapsed" Background="#0C0914" Padding="42">
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="620">
+                <TextBlock Text="Orbit Tune" Foreground="White" FontSize="34" FontWeight="Bold" HorizontalAlignment="Center"/>
+                <TextBlock Text="Orbit Tune could not start because Microsoft Edge WebView2 Runtime is missing or damaged. Install or repair it from Microsoft, then reopen Orbit Tune."
+                           Foreground="#C8BDD4" FontSize="15" TextWrapping="Wrap" TextAlignment="Center" Margin="0,18,0,26"/>
+                <Button Content="GET WEBVIEW2 RUNTIME" Click="GetWebView2_Click"
+                        Foreground="White" Background="#9A4DFF" BorderThickness="0" Padding="24,13"
+                        FontWeight="Bold" Cursor="Hand" HorizontalAlignment="Center"/>
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>

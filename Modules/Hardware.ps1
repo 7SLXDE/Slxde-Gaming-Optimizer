@@ -18,7 +18,6 @@ function Get-HardwareInfo {
     $GPU = Get-CimInstance Win32_VideoController | Sort-Object AdapterRAM -Descending | Select-Object -First 1
     $RAM = [math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB,1)
     $Board = Get-CimInstance Win32_BaseBoard
-    $BIOS = Get-CimInstance Win32_BIOS
 
     Write-Status "Windows" $OS.Caption "Green"
     Write-Status "Release" (Get-WindowsRelease) "Green"
@@ -27,7 +26,6 @@ function Get-HardwareInfo {
     Write-Status "GPU" $GPU.Name "Green"
     Write-Status "RAM" "$RAM GB" "Green"
     Write-Status "Motherboard" $Board.Product "Green"
-    Write-Status "BIOS" $BIOS.SMBIOSBIOSVersion "Green"
 
     Write-Log "Hardware info collected"
 }

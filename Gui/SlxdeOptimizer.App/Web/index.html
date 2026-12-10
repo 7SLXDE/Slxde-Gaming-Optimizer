@@ -1,0 +1,100 @@
+﻿<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'">
+  <title>Orbit Tune</title>
+  <link rel="stylesheet" href="styles.css?rev=20261210-77">
+  <style>.cleaner-run{position:relative;bottom:auto;backdrop-filter:none}</style>
+</head>
+<body class="intro-pending">
+  <section class="welcome-gate" id="welcome-gate" aria-label="Welcome to Orbit Tune">
+    <div class="welcome-stars" aria-hidden="true"></div>
+    <div class="welcome-orbit" aria-hidden="true"><span></span></div>
+    <div class="welcome-card">
+      <div class="welcome-logo" aria-hidden="true">
+        <span class="welcome-glow"></span>
+        <span class="welcome-ring ring-a"></span>
+        <span class="welcome-ring ring-b"><i></i></span>
+        <img src="orbit_tune_logo.png" alt="">
+      </div>
+      <span class="welcome-kicker">FREE PC OPTIMISATION UTILITY</span>
+      <h1 class="welcome-wordmark">Orbit Tune</h1>
+      <p>Clear, reversible controls for gaming performance, stability and everyday Windows use.</p>
+      <ul class="welcome-points">
+        <li>Every change can be undone</li>
+        <li>No account</li>
+        <li>All features free</li>
+      </ul>
+      <button class="welcome-continue" id="welcome-continue" type="button"><span class="welcome-shine" aria-hidden="true"></span>Continue to Orbit <span class="welcome-arrow">→</span></button>
+    </div>
+  </section>
+  <div class="ambient ambient-a"></div><div class="ambient ambient-b"></div>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <img class="brand-mark" src="orbit_tune_logo.png" alt="Orbit Tune logo">
+        <div><strong>Orbit Tune</strong><span>Free PC Optimisation Utility · <b id="version">v0.23.3.77</b></span></div>
+      </div>
+
+      <nav id="navigation" aria-label="Orbit Tune pages"></nav>
+
+      <div class="sidebar-account-slot"><div class="account-card"><span class="account-avatar">O</span><span class="account-copy"><strong>Free edition</strong><small class="account-plan-chip">All features included</small></span></div></div>
+    </aside>
+
+    <main class="workspace">
+      <header class="topbar">
+        <div>
+          <div class="eyebrow" id="eyebrow">ORBIT CONTROL CENTRE</div>
+          <h1 id="page-title">Welcome back.</h1>
+          <p id="page-subtitle">Your competitive gaming setup is ready.</p>
+        </div>
+        <div class="top-actions">
+          <button class="icon-button" data-page="settings" title="Settings" aria-label="Settings"><span data-icon="settings"></span></button>
+          <div class="ready-pill"><i></i><div><strong>Ready</strong><small id="admin-state">Checking access</small></div></div>
+        </div>
+      </header>
+
+      <section id="page" class="page"></section>
+    </main>
+  </div>
+
+  <div id="modal" class="modal" hidden>
+    <div class="modal-backdrop" data-close-modal></div>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="modal-icon" id="modal-icon">✓</div>
+      <div class="modal-copy"><h2 id="modal-title">Change applied</h2><pre id="modal-message"></pre></div>
+      <button class="modal-close" data-close-modal>Close</button>
+    </div>
+  </div>
+  <div id="caution-modal" class="modal" hidden>
+    <div class="modal-backdrop" data-close-caution></div>
+    <div class="modal-card caution-modal-card" role="dialog" aria-modal="true" aria-labelledby="caution-modal-title">
+      <div class="modal-copy">
+        <h2 id="caution-modal-title">Review this change</h2>
+        <p id="caution-modal-message"></p>
+        <div id="caution-anticheat" class="caution-anticheat" hidden></div>
+      </div>
+      <div class="caution-modal-actions"><button class="modal-close quiet" data-close-caution>Cancel</button><button class="modal-close caution-apply" data-confirm-caution>Apply change</button></div>
+    </div>
+  </div>
+
+  <div id="info-drawer" class="info-drawer" hidden>
+    <button class="info-drawer-backdrop" data-close-info aria-label="Close details"></button>
+    <aside class="info-drawer-panel" role="dialog" aria-modal="true" aria-labelledby="info-drawer-title">
+      <div class="info-drawer-head"><div><span>CONTROL DETAILS</span><h2 id="info-drawer-title">Tweak details</h2></div><button class="info-drawer-close" data-close-info aria-label="Close details">×</button></div>
+      <p class="info-drawer-summary" id="info-drawer-summary"></p>
+      <div class="info-chip-row"><span id="info-risk" class="info-chip safe">Safe</span><span id="info-impact-chip" class="info-chip neutral">Windows behaviour</span></div>
+      <div class="info-section"><span>WHAT TO EXPECT</span><div class="info-fact-grid"><div><small>Impact</small><strong id="info-impact"></strong></div><div><small>Restart</small><strong id="info-restart"></strong></div><div><small>Windows default</small><strong id="info-default"></strong></div><div><small>Orbit recommendation</small><strong id="info-recommended"></strong></div></div></div>
+      <div class="info-section"><span>TRADE-OFFS</span><p id="info-tradeoffs"></p></div>
+      <div class="info-section"><span>RESTORE BEHAVIOUR</span><p id="info-restore"></p></div>
+      <div class="info-section evidence"><span>EVIDENCE</span><p id="info-evidence"></p></div>
+      <details class="info-advanced"><summary>Advanced implementation</summary><p id="info-technical"></p></details>
+    </aside>
+  </div>
+  <div id="toasts" class="toasts"></div>
+  <script src="lucide.min.js"></script>
+  <script src="app.js?rev=20261210-77"></script>
+</body>
+</html>

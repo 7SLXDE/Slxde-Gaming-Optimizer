@@ -1,0 +1,77 @@
+<Window x:Class="SlxdeOptimizer.App.GameProfileWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Game Profile Manager"
+        Width="820" Height="650" MinWidth="720" MinHeight="560"
+        WindowStartupLocation="CenterOwner" WindowStyle="None"
+        AllowsTransparency="True" Background="Transparent"
+        Foreground="#F2EAF8" FontFamily="{StaticResource OrbitBodyFont}">
+    <Border Background="#120D20" BorderBrush="#34264A" BorderThickness="1" CornerRadius="18">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="44"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+            <Border Background="#120D20" BorderThickness="0"
+                    CornerRadius="18,18,0,0" MouseLeftButtonDown="Header_MouseLeftButtonDown">
+                <Grid Margin="18,0,10,0">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <TextBlock Text="Game profile manager" VerticalAlignment="Center"
+                               FontFamily="{StaticResource OrbitDisplayFont}" FontSize="12" FontWeight="SemiBold"/>
+                    <Button Grid.Column="1" Content="×" Click="Close_Click" Width="34" Height="34"
+                            Background="Transparent" BorderThickness="0" Foreground="#B8A5CA" FontSize="22"/>
+                </Grid>
+            </Border>
+
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="28">
+                    <TextBlock Text="Per-game optimisation" FontFamily="{StaticResource OrbitDisplayFont}"
+                               FontSize="25" FontWeight="ExtraBold"/>
+                    <TextBlock Margin="0,6,0,18" Foreground="#B8A5CA" TextWrapping="Wrap"
+                               Text="Choose a detected game or browse to its real executable. Orbit saves the previous Windows values before applying a transparent, reversible profile."/>
+
+                    <TextBlock Text="GAME EXECUTABLE" Foreground="#AA91B5" FontSize="10" FontWeight="Bold"/>
+                    <Grid Margin="0,7,0,18">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <ComboBox x:Name="GamesCombo" Style="{StaticResource OrbitComboBox}"
+                                  SelectionChanged="GamesCombo_SelectionChanged"/>
+                        <Button Grid.Column="1" Content="Browse" Click="Browse_Click" Margin="10,0,0,0" Padding="18,9"
+                                Background="#241535" Foreground="#F2EAF8" BorderBrush="#A654FF"/>
+                    </Grid>
+                    <TextBox x:Name="ExecutablePath" IsReadOnly="True" MinHeight="38" Padding="10"
+                             Background="#140D1C" Foreground="#CDBBDB" BorderBrush="#38264A"/>
+
+                    <TextBlock Margin="0,22,0,10" Text="PROFILE OPTIONS" Foreground="#AA91B5" FontSize="10" FontWeight="Bold"/>
+                    <Border Background="#171222" BorderBrush="#34264A" BorderThickness="1" CornerRadius="14" Padding="18">
+                        <StackPanel>
+                            <CheckBox x:Name="HighPerformanceGpu" IsChecked="True" Style="{StaticResource OrbitCheckBox}"
+                                      Content="Assign Windows High performance GPU"/>
+                            <TextBlock Margin="24,4,0,14" Foreground="#AA91B5" TextWrapping="Wrap"
+                                       Text="Most useful on laptops and PCs with more than one GPU."/>
+
+                            <CheckBox x:Name="DisableFullscreenOptimisations" Style="{StaticResource OrbitCheckBox}"
+                                      Content="Disable Fullscreen Optimisations for this game"/>
+                            <TextBlock Margin="24,4,0,14" Foreground="#AA91B5" TextWrapping="Wrap"
+                                       Text="Advanced compatibility option for selected older DX9/DX11 games. Leave off for modern DX12/Vulkan titles unless testing shows a benefit."/>
+
+                            <CheckBox x:Name="AboveNormalPriority" Style="{StaticResource OrbitCheckBox}"
+                                      Content="Set persistent Above Normal CPU priority"/>
+                            <TextBlock Margin="24,4,0,0" Foreground="#AA91B5" TextWrapping="Wrap"
+                                       Text="Optional. Never uses High or Realtime. Test it in-game, because some games and anti-cheat systems ignore it."/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Margin="0,18,0,0" Padding="14" Background="#171222" BorderBrush="#34264A" BorderThickness="1" CornerRadius="13">
+                        <TextBlock x:Name="StatusText" Text="No game selected." Foreground="#C79AFF" TextWrapping="Wrap"/>
+                    </Border>
+
+                    <Grid Margin="0,20,0,0">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <TextBlock Text="Game profile" VerticalAlignment="Center" FontWeight="SemiBold"/>
+                        <ToggleButton x:Name="ProfileToggle" Grid.Column="1" Style="{StaticResource OrbitToggle}" Checked="ProfileToggle_Changed" Unchecked="ProfileToggle_Changed"/>
+                    </Grid>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+    </Border>
+</Window>

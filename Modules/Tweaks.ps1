@@ -5,7 +5,8 @@
 
 function Enable-GameMode {
     try {
-        New-Item -Path "HKCU:\Software\Microsoft\GameBar" -Force | Out-Null
+        Save-OrbitSettingBackup -Name 'game-mode' -Values @('HKCU:\Software\Microsoft\GameBar|AutoGameModeEnabled')
+        Confirm-OrbitRegKey -Path "HKCU:\Software\Microsoft\GameBar"
         New-ItemProperty -Path "HKCU:\Software\Microsoft\GameBar" -Name "AutoGameModeEnabled" -Value 1 -PropertyType DWord -Force | Out-Null
         Write-Log "Game Mode enabled"
         return "Success"
@@ -16,12 +17,29 @@ function Enable-GameMode {
     }
 }
 
+function Disable-GameMode {
+    try {
+        Save-OrbitSettingBackup -Name 'game-mode' -Values @('HKCU:\Software\Microsoft\GameBar|AutoGameModeEnabled')
+        Confirm-OrbitRegKey -Path "HKCU:\Software\Microsoft\GameBar"
+        New-ItemProperty -Path "HKCU:\Software\Microsoft\GameBar" -Name "AutoGameModeEnabled" -Value 0 -PropertyType DWord -Force | Out-Null
+        Write-Log "Game Mode disabled"
+        return "Success"
+    }
+    catch {
+        Write-Log "Failed to disable Game Mode: $($_.Exception.Message)" "ERROR"
+        return "Failed"
+    }
+}
+
 function Disable-GameDVR {
     try {
-        New-Item -Path "HKCU:\System\GameConfigStore" -Force | Out-Null
+        Save-OrbitSettingBackup -Name 'game-dvr' -Values @(
+            'HKCU:\System\GameConfigStore|GameDVR_Enabled',
+            'HKCU:\Software\Microsoft\Windows\CurrentVersion\GameDVR|AppCaptureEnabled')
+        Confirm-OrbitRegKey -Path "HKCU:\System\GameConfigStore"
         New-ItemProperty -Path "HKCU:\System\GameConfigStore" -Name "GameDVR_Enabled" -Value 0 -PropertyType DWord -Force | Out-Null
 
-        New-Item -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\GameDVR" -Force | Out-Null
+        Confirm-OrbitRegKey -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\GameDVR"
         New-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\GameDVR" -Name "AppCaptureEnabled" -Value 0 -PropertyType DWord -Force | Out-Null
 
         Write-Log "Game DVR / Xbox Capture disabled"
@@ -36,6 +54,8 @@ function Disable-GameDVR {
 function Enable-HAGS {
     try {
         if (!(Assert-Admin)) { return "Failed" }
+
+        Save-OrbitSettingBackup -Name 'hags' -Values @('HKLM:\SYSTEM\CurrentControlSet\Control\GraphicsDrivers|HwSchMode')
 
         if (!(Test-Path "HKLM:\SYSTEM\CurrentControlSet\Control\GraphicsDrivers")) {
             New-Item -Path "HKLM:\SYSTEM\CurrentControlSet\Control" -Name "GraphicsDrivers" -Force | Out-Null
@@ -52,22 +72,55 @@ function Enable-HAGS {
     }
 }
 
+function Get-OrbitWindowedOptimizationsBackupPath {
+    $Dir = Join-Path $env:LOCALAPPDATA 'Orbit Tune\Backups'
+    New-Item -ItemType Directory -Path $Dir -Force | Out-Null
+    return Join-Path $Dir 'windowed-optimisations.json'
+}
+
 function Enable-WindowedOptimizations {
     try {
-        New-Item -Path "HKCU:\Software\Microsoft\DirectX\UserGpuPreferences" -Force | Out-Null
-        New-ItemProperty -Path "HKCU:\Software\Microsoft\DirectX\UserGpuPreferences" -Name "DirectXUserGlobalSettings" -Value "SwapEffectUpgradeEnable=1;" -PropertyType String -Force | Out-Null
+        $Path = "HKCU:\Software\Microsoft\DirectX\UserGpuPreferences"
+        $Name = "DirectXUserGlobalSettings"
+        $BackupPath = Get-OrbitWindowedOptimizationsBackupPath
 
-        Write-Log "Windowed optimisations enabled"
-        return "Success"
+        Confirm-OrbitRegKey -Path $Path
+
+        if (!(Test-Path -LiteralPath $BackupPath)) {
+            $Key = Get-Item -Path $Path -ErrorAction Stop
+            $Names = @($Key.GetValueNames())
+            $Exists = $Names -contains $Name
+            $Original = if ($Exists) { [string]$Key.GetValue($Name) } else { $null }
+            [pscustomobject]@{
+                ValueExisted = $Exists
+                Value = $Original
+                SavedUtc = [DateTimeOffset]::UtcNow.ToString('O')
+            } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $BackupPath -Encoding UTF8
+        }
+
+        $Current = (Get-ItemProperty -Path $Path -Name $Name -ErrorAction SilentlyContinue).$Name
+        if ($null -eq $Current) { $Current = '' }
+        $Updated = [regex]::Replace([string]$Current, '(?i)SwapEffectUpgradeEnable=[^;]*;?', '')
+        if ($Updated.Length -gt 0 -and !$Updated.EndsWith(';')) { $Updated += ';' }
+        $Updated += 'SwapEffectUpgradeEnable=1;'
+
+        New-ItemProperty -Path $Path -Name $Name -Value $Updated -PropertyType String -Force | Out-Null
+
+        Write-Log "Windowed optimisations enabled without overwriting unrelated DirectX global preferences"
+        return "Success - windowed optimisations enabled for supported DX10/DX11 windowed and borderless games. Existing DirectX preferences were preserved."
     }
     catch {
         Write-Log "Failed to enable windowed optimisations: $($_.Exception.Message)" "ERROR"
-        return "Failed"
+        return "Failed: $($_.Exception.Message)"
     }
 }
 
 function Disable-MouseAcceleration {
     try {
+        Save-OrbitSettingBackup -Name 'mouse-acceleration' -Values @(
+            'HKCU:\Control Panel\Mouse|MouseSpeed',
+            'HKCU:\Control Panel\Mouse|MouseThreshold1',
+            'HKCU:\Control Panel\Mouse|MouseThreshold2')
         New-ItemProperty -Path "HKCU:\Control Panel\Mouse" -Name "MouseSpeed" -Value "0" -PropertyType String -Force | Out-Null
         New-ItemProperty -Path "HKCU:\Control Panel\Mouse" -Name "MouseThreshold1" -Value "0" -PropertyType String -Force | Out-Null
         New-ItemProperty -Path "HKCU:\Control Panel\Mouse" -Name "MouseThreshold2" -Value "0" -PropertyType String -Force | Out-Null
@@ -81,173 +134,19 @@ function Disable-MouseAcceleration {
     }
 }
 
-function Disable-FullscreenOptimizationsForExe {
-    Show-Banner
-    Write-Host "Disable Fullscreen Optimisations for Game EXE" -ForegroundColor Yellow
-    Write-Host ""
-
-    $Path = Read-Host "Paste full path to game .exe"
-
-    if (!(Test-Path $Path)) {
-        Write-Host "File not found." -ForegroundColor Red
-        Pause-App
-        return
-    }
-
+function Uninstall-GuiGameBar {
     try {
-        New-Item -Path "HKCU:\Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers" -Force | Out-Null
-        New-ItemProperty `
-            -Path "HKCU:\Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers" `
-            -Name $Path `
-            -Value "~ DISABLEDXMAXIMIZEDWINDOWEDMODE" `
-            -PropertyType String `
-            -Force | Out-Null
-
-        Write-Log "Disabled fullscreen optimisations for $Path"
-        Write-Host "Fullscreen optimisations disabled for:" -ForegroundColor Green
-        Write-Host $Path
-    }
-    catch {
-        Write-Log "Failed to disable fullscreen optimisations: $($_.Exception.Message)" "ERROR"
-        Write-Host "Failed." -ForegroundColor Red
-    }
-
-    Pause-App
-}
-
-function Add-GameHighPerformanceGPUPreference {
-    Show-Banner
-    Write-Host "Add Game EXE to High Performance GPU Preference" -ForegroundColor Yellow
-    Write-Host ""
-
-    $Path = Read-Host "Paste full path to game .exe"
-
-    if (!(Test-Path $Path)) {
-        Write-Host "File not found." -ForegroundColor Red
-        Pause-App
-        return
-    }
-
-    try {
-        New-Item -Path "HKCU:\Software\Microsoft\DirectX\UserGpuPreferences" -Force | Out-Null
-        New-ItemProperty `
-            -Path "HKCU:\Software\Microsoft\DirectX\UserGpuPreferences" `
-            -Name $Path `
-            -Value "GpuPreference=2;" `
-            -PropertyType String `
-            -Force | Out-Null
-
-        Write-Log "Set high performance GPU preference for $Path"
-        Write-Host "High performance GPU preference added for:" -ForegroundColor Green
-        Write-Host $Path
-    }
-    catch {
-        Write-Log "Failed to set high performance GPU preference: $($_.Exception.Message)" "ERROR"
-        Write-Host "Failed." -ForegroundColor Red
-    }
-
-    Pause-App
-}
-
-function Invoke-SafeGamingTweaks {
-    if (!(Confirm-Action "Apply all safe gaming tweaks? A restore point will be created first.")) { return }
-
-    Show-Banner
-    Write-Host ""
-    Write-Host "Applying safe gaming tweaks..." -ForegroundColor Yellow
-    Write-Host ""
-
-    $RP = New-OptimizerRestorePoint
-    Write-Status "Restore Point" $RP $(if($RP -eq "Success"){"Green"}else{"Yellow"})
-
-    Write-Status "Enable Game Mode" (Enable-GameMode) "Green"
-    Write-Status "Disable Game DVR" (Disable-GameDVR) "Green"
-    Write-Status "Enable HAGS" (Enable-HAGS) "Green"
-    Write-Status "Windowed Optimisations" (Enable-WindowedOptimizations) "Green"
-    Write-Status "Disable Mouse Acceleration" (Disable-MouseAcceleration) "Green"
-
-    Write-Host ""
-    Write-Host "Done. Restart recommended." -ForegroundColor Yellow
-    Pause-App
-}
-
-function Restore-GamingTweaks {
-    if (!(Confirm-Action "Restore gaming tweak defaults?")) { return }
-
-    Show-Banner
-    Write-Host ""
-    Write-Host "Restoring gaming tweak defaults..." -ForegroundColor Yellow
-    Write-Host ""
-
-    try {
-        New-Item -Path "HKCU:\Software\Microsoft\GameBar" -Force | Out-Null
-        New-ItemProperty -Path "HKCU:\Software\Microsoft\GameBar" -Name "AutoGameModeEnabled" -Value 1 -PropertyType DWord -Force | Out-Null
-        Write-Status "Restore Game Mode" "Success" "Green"
-    } catch { Write-Status "Restore Game Mode" "Failed" "Red" }
-
-    try {
-        New-Item -Path "HKCU:\System\GameConfigStore" -Force | Out-Null
-        New-Item -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\GameDVR" -Force | Out-Null
-        New-ItemProperty -Path "HKCU:\System\GameConfigStore" -Name "GameDVR_Enabled" -Value 1 -PropertyType DWord -Force | Out-Null
-        New-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\GameDVR" -Name "AppCaptureEnabled" -Value 1 -PropertyType DWord -Force | Out-Null
-        Write-Status "Restore Game DVR/Capture" "Success" "Green"
-    } catch { Write-Status "Restore Game DVR/Capture" "Failed" "Red" }
-
-    try {
-        Remove-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\GraphicsDrivers" -Name "HwSchMode" -ErrorAction SilentlyContinue
-        Write-Status "Restore HAGS Default" "Success" "Green"
-    } catch { Write-Status "Restore HAGS Default" "Failed" "Red" }
-
-    try {
-        Remove-ItemProperty -Path "HKCU:\Software\Microsoft\DirectX\UserGpuPreferences" -Name "DirectXUserGlobalSettings" -ErrorAction SilentlyContinue
-        Write-Status "Restore Windowed Optimisations" "Success" "Green"
-    } catch { Write-Status "Restore Windowed Optimisations" "Failed" "Red" }
-
-    try {
-        New-ItemProperty -Path "HKCU:\Control Panel\Mouse" -Name "MouseSpeed" -Value "1" -PropertyType String -Force | Out-Null
-        New-ItemProperty -Path "HKCU:\Control Panel\Mouse" -Name "MouseThreshold1" -Value "6" -PropertyType String -Force | Out-Null
-        New-ItemProperty -Path "HKCU:\Control Panel\Mouse" -Name "MouseThreshold2" -Value "10" -PropertyType String -Force | Out-Null
-        Write-Status "Restore Mouse Acceleration" "Success" "Green"
-    } catch { Write-Status "Restore Mouse Acceleration" "Failed" "Red" }
-
-    Write-Host ""
-    Write-Host "Restore complete. Restart recommended." -ForegroundColor Yellow
-    Pause-App
-}
-
-function Show-GamingTweaksMenu {
-    while ($true) {
-        Show-Banner
-        Write-Host "Gaming Tweaks" -ForegroundColor Yellow
-        Write-Host ""
-
-        Write-Host "  1. Enable Game Mode"
-        Write-Host "  2. Disable Game DVR / Xbox Capture"
-        Write-Host "  3. Enable HAGS"
-        Write-Host "  4. Enable Windowed Optimisations"
-        Write-Host "  5. Disable Mouse Acceleration"
-        Write-Host "  6. Disable Fullscreen Optimisations for selected EXE"
-        Write-Host "  7. Add selected EXE to High Performance GPU Preference"
-        Write-Host ""
-        Write-Host "  A. Apply All Safe Gaming Tweaks"
-        Write-Host "  R. Restore Gaming Defaults"
-        Write-Host "  0. Back"
-        Write-Host ""
-
-        $Choice = Read-Host "Select"
-
-        switch ($Choice.ToUpper()) {
-            "1" { Write-Status "Enable Game Mode" (Enable-GameMode) "Green"; Pause-App }
-            "2" { Write-Status "Disable Game DVR" (Disable-GameDVR) "Green"; Pause-App }
-            "3" { Write-Status "Enable HAGS" (Enable-HAGS) "Green"; Write-Host "Restart recommended." -ForegroundColor Yellow; Pause-App }
-            "4" { Write-Status "Windowed Optimisations" (Enable-WindowedOptimizations) "Green"; Pause-App }
-            "5" { Write-Status "Mouse Acceleration" (Disable-MouseAcceleration) "Green"; Pause-App }
-            "6" { Disable-FullscreenOptimizationsForExe }
-            "7" { Add-GameHighPerformanceGPUPreference }
-            "A" { Invoke-SafeGamingTweaks }
-            "R" { Restore-GamingTweaks }
-            "0" { return }
-            default { Write-Host "Invalid option." -ForegroundColor Red; Pause-App }
+        $Packages=@(Get-AppxPackage -Name 'Microsoft.XboxGamingOverlay' -ErrorAction Stop)
+        if(!$Packages.Count){return 'Success - Game Bar is already uninstalled for your Windows account.'}
+        foreach($Package in $Packages) {
+            if($Package.Name -ne 'Microsoft.XboxGamingOverlay'){throw 'Unexpected package identity. Nothing was removed.'}
+            Remove-AppxPackage -Package $Package.PackageFullName -ErrorAction Stop
         }
-    }
+        if(@(Get-AppxPackage -Name 'Microsoft.XboxGamingOverlay' -ErrorAction Stop).Count){throw 'Windows still reports Game Bar installed.'}
+        return 'Success - Game Bar was uninstalled for your Windows account. The Xbox app, Gaming Services and installed games were not removed. Game Bar widgets and recording are no longer available.'
+    } catch { return "Failed: $($_.Exception.Message)" }
+}
+function Open-GuiGameBarStore {
+    Start-Process 'ms-windows-store://pdp/?ProductId=9NZKPSTSNW4P' -ErrorAction Stop
+    return 'Opened Game Bar in Microsoft Store. Select Install to get it back.'
 }

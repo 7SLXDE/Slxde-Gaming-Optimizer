@@ -1,7 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Media;
 
 namespace SlxdeOptimizer.App;
 
@@ -15,7 +14,7 @@ public partial class SlxdeDialogWindow : Window
     {
         InitializeComponent();
         _buttons = buttons;
-        WindowTitleText.Text = string.IsNullOrWhiteSpace(title) ? "SLXDE OPTI" : title;
+        WindowTitleText.Text = string.IsNullOrWhiteSpace(title) ? "Orbit Tune" : title;
         MessageText.Text = message;
         Width = message.Length switch
         {
@@ -23,41 +22,8 @@ public partial class SlxdeDialogWindow : Window
             <= 500 => 540,
             _ => 640
         };
-        ConfigureIcon(image);
+        _ = image;
         AddButtons(buttons);
-    }
-
-    private void ConfigureIcon(MessageBoxImage image)
-    {
-        var blue = Color.FromRgb(44, 143, 255);
-        var softBlue = Color.FromRgb(149, 190, 229);
-        var red = Color.FromRgb(232, 103, 117);
-
-        IconText.Visibility = Visibility.Visible;
-        SuccessTick.Visibility = Visibility.Collapsed;
-
-        switch (image)
-        {
-            case MessageBoxImage.Error:
-                IconText.Text = "!";
-                IconShell.BorderBrush = new SolidColorBrush(red);
-                IconText.Foreground = new SolidColorBrush(Color.FromRgb(255, 205, 211));
-                break;
-            case MessageBoxImage.Warning:
-                IconText.Text = "!";
-                IconShell.BorderBrush = new SolidColorBrush(softBlue);
-                IconText.Foreground = new SolidColorBrush(Color.FromRgb(220, 233, 247));
-                break;
-            case MessageBoxImage.Question:
-                IconText.Text = "?";
-                IconShell.BorderBrush = new SolidColorBrush(blue);
-                break;
-            default:
-                IconText.Visibility = Visibility.Collapsed;
-                SuccessTick.Visibility = Visibility.Visible;
-                IconShell.BorderBrush = new SolidColorBrush(blue);
-                break;
-        }
     }
 
     private void AddButtons(MessageBoxButton buttons)
@@ -87,15 +53,12 @@ public partial class SlxdeDialogWindow : Window
     {
         var button = new Button
         {
+            Style = (Style)Application.Current.FindResource(primary ? "ApplyButton" : "QuietActionButton"),
             Content = label,
-            MinWidth = primary ? 128 : 96,
-            Padding = new Thickness(18, 10, 18, 10),
+            MinWidth = primary ? 118 : 92,
+            Padding = new Thickness(16, 9, 16, 9),
             Margin = new Thickness(10, 0, 0, 0),
-            Foreground = Brushes.White,
-            Background = new SolidColorBrush(primary ? Color.FromRgb(37, 137, 237) : Color.FromRgb(17, 28, 43)),
-            BorderBrush = new SolidColorBrush(primary ? Color.FromRgb(53, 161, 255) : Color.FromRgb(32, 49, 71)),
-            BorderThickness = new Thickness(1),
-            FontWeight = FontWeights.SemiBold,
+            FontWeight = FontWeights.Bold,
             Cursor = Cursors.Hand,
             IsDefault = primary,
             IsCancel = result == MessageBoxResult.Cancel || (result == MessageBoxResult.No && _buttons == MessageBoxButton.YesNo)
@@ -140,7 +103,7 @@ public static class SlxdeDialog
     public static MessageBoxResult Show(
         Window? owner,
         string message,
-        string title = "SLXDE OPTI",
+        string title = "Orbit Tune",
         MessageBoxButton buttons = MessageBoxButton.OK,
         MessageBoxImage image = MessageBoxImage.Information)
     {

@@ -1,10 +1,10 @@
 # =====================================================
 # BackupRestore.ps1
-# Backup / Restore system for Slxde Gaming Optimizer
+# Backup / Restore system for Orbit Tune
 # =====================================================
 
 function Get-SlxdeBackupRoot {
-    $Root = Join-Path $env:ProgramData "Slxde Gaming Optimizer\Backups"
+    $Root = Join-Path $env:ProgramData "Orbit Tune\Backups"
 
     if (!(Test-Path $Root)) {
         New-Item -Path $Root -ItemType Directory -Force | Out-Null
@@ -14,9 +14,14 @@ function Get-SlxdeBackupRoot {
 }
 
 function Get-SlxdeLatestBackup {
-    $Root = Get-SlxdeBackupRoot
+    $Roots = @(
+        (Get-SlxdeBackupRoot),
+        (Join-Path $env:ProgramData "Slxde Gaming Optimizer\Backups")
+    ) | Select-Object -Unique
 
-    $Latest = Get-ChildItem -Path $Root -Directory -ErrorAction SilentlyContinue |
+    $Latest = $Roots | ForEach-Object {
+        Get-ChildItem -Path $_ -Directory -ErrorAction SilentlyContinue
+    } |
         Sort-Object LastWriteTime -Descending |
         Select-Object -First 1
 
@@ -71,7 +76,7 @@ function New-SlxdeRestorePoint {
     if (!(Assert-Admin)) { return "Failed" }
 
     try {
-        Checkpoint-Computer -Description "Before SLXDE OPTI changes" -RestorePointType "MODIFY_SETTINGS" -ErrorAction Stop
+        Checkpoint-Computer -Description "Before Orbit Tune changes" -RestorePointType "MODIFY_SETTINGS" -ErrorAction Stop
         Write-Log "System restore point created"
         return "Success"
     }
@@ -121,7 +126,7 @@ function New-SlxdeBackup {
             Created               = (Get-Date).ToString("yyyy-MM-dd HH:mm:ss")
             ComputerName          = $env:COMPUTERNAME
             User                  = $env:USERNAME
-            OptimizerVersion      = "v 0.9.65"
+            OptimizerVersion      = "0.23.3.77"
             BackupPath            = $BackupDir
         }
 
@@ -180,7 +185,7 @@ function Restore-SlxdePowerBackup {
 
         if (Test-Path $PowerFile) {
             powercfg /import $PowerFile | Out-Null
-            Write-Log "Imported SLXDE power plan backup"
+            Write-Log "Imported the Orbit Tune power plan backup"
         }
 
         return "Success"
@@ -192,6 +197,8 @@ function Restore-SlxdePowerBackup {
 }
 
 function Restore-SlxdeLatestBackup {
+    param([switch]$SkipConfirmation)
+
     if (!(Assert-Admin)) { return "Failed" }
 
     $Latest = Get-SlxdeLatestBackup
@@ -211,7 +218,7 @@ function Restore-SlxdeLatestBackup {
     Write-Host "A restart is recommended afterwards." -ForegroundColor Yellow
     Write-Host ""
 
-    if (!(Confirm-Action "Continue restoring latest backup?")) {
+    if (!$SkipConfirmation -and !(Confirm-Action "Continue restoring latest backup?")) {
         return "Cancelled"
     }
 
@@ -222,31 +229,6 @@ function Restore-SlxdeLatestBackup {
     return "Registry: $RegResult / Power: $PowerResult"
 }
 
-function Show-SlxdeBackups {
-    $Root = Get-SlxdeBackupRoot
-
-    Show-Banner
-    Write-Host "Available Backups" -ForegroundColor Yellow
-    Write-Host ""
-
-    $Backups = Get-ChildItem -Path $Root -Directory -ErrorAction SilentlyContinue |
-        Sort-Object LastWriteTime -Descending
-
-    if (!$Backups) {
-        Write-Host "No backups found." -ForegroundColor Red
-        Pause-App
-        return
-    }
-
-    foreach ($Backup in $Backups) {
-        Write-Host "  $($Backup.Name)" -ForegroundColor Cyan
-        Write-Host "    $($Backup.FullName)" -ForegroundColor DarkGray
-    }
-
-    Write-Host ""
-    Pause-App
-}
-
 function Open-SlxdeBackupFolder {
     $Root = Get-SlxdeBackupRoot
     Start-Process explorer.exe $Root
@@ -254,29 +236,3 @@ function Open-SlxdeBackupFolder {
     return "Opened"
 }
 
-function Show-BackupRestoreMenu {
-    while ($true) {
-        Show-Banner
-        Write-Host "Backup / Restore" -ForegroundColor Yellow
-        Write-Host ""
-
-        Write-Host "  1. Create Backup Now"
-        Write-Host "  2. Restore Latest Backup"
-        Write-Host "  3. Show Available Backups"
-        Write-Host "  4. Open Backup Folder"
-        Write-Host ""
-        Write-Host "  0. Back"
-        Write-Host ""
-
-        $Choice = Read-Host "Select"
-
-        switch ($Choice) {
-            "1" { Write-Status "Create Backup" (New-SlxdeBackup) "Green"; Pause-App }
-            "2" { Write-Status "Restore Latest Backup" (Restore-SlxdeLatestBackup) "Yellow"; Pause-App }
-            "3" { Show-SlxdeBackups }
-            "4" { Write-Status "Backup Folder" (Open-SlxdeBackupFolder) "Yellow"; Pause-App }
-            "0" { return }
-            default { Write-Host "Invalid option." -ForegroundColor Red; Pause-App }
-        }
-    }
-}

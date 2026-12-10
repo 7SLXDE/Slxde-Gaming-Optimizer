@@ -26,7 +26,7 @@ public static partial class UpdateService
 {
     private const string LatestReleaseUrl =
         "https://api.github.com/repos/7SLXDE/Slxde-Gaming-Optimizer/releases/latest";
-    private const string InstallerAssetName = "SLXDE-OPTI-Setup.exe";
+    private const string InstallerAssetName = "Orbit-Tune-Setup.exe";
     private const string ChecksumAssetName = InstallerAssetName + ".sha256";
 
     private static readonly HttpClient Client = CreateClient();
@@ -114,12 +114,10 @@ public static partial class UpdateService
         IProgress<int>? progress = null,
         CancellationToken cancellationToken = default)
     {
-        var updateDirectory = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "SLXDE OPTI",
-            "Updates",
-            update.DisplayVersion);
-        Directory.CreateDirectory(updateDirectory);
+        // The installer is later started with administrator rights. Keep it (and its
+        // launcher script) in Orbit's protected app folder so no non-elevated process
+        // can replace it between the SHA-256 check and launch.
+        var updateDirectory = PowerShellRunner.GetProtectedWorkDirectory("Updates", update.Version.ToString());
 
         var finalPath = Path.Combine(updateDirectory, InstallerAssetName);
         var partialPath = finalPath + ".download";
@@ -206,10 +204,10 @@ public static partial class UpdateService
         }
 
         var appPath = Environment.ProcessPath
-            ?? throw new InvalidOperationException("SLXDE OPTI could not locate its installed application file.");
+            ?? throw new InvalidOperationException("Orbit Tune could not locate its installed application file.");
         var launcherPath = Path.Combine(
             Path.GetDirectoryName(installerPath) ?? Path.GetTempPath(),
-            "Install-SLXDE-Update.cmd");
+            "Install-Orbit-Tune-Update.cmd");
 
         var script = $"""
             @echo off
@@ -254,7 +252,7 @@ public static partial class UpdateService
         }
 
         var trimmed = value.Trim();
-        return Sha256Regex().IsMatch(trimmed) ? trimmed.ToUpperInvariant() : null;
+        return trimmed.Length == 64 && Sha256Regex().IsMatch(trimmed) ? trimmed.ToUpperInvariant() : null;
     }
 
     private static void ValidateGitHubDownloadUrl(string value)
@@ -271,7 +269,7 @@ public static partial class UpdateService
     {
         var client = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
         var productVersion = Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "0.0.0";
-        client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("SLXDE-OPTI", productVersion));
+        client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("Orbit-Tune", productVersion));
         client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
         client.DefaultRequestHeaders.Add("X-GitHub-Api-Version", "2022-11-28");
         return client;

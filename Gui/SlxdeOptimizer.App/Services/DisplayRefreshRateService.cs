@@ -1,5 +1,6 @@
 using System;
 using System.Runtime.InteropServices;
+using System.IO;
 
 namespace SlxdeOptimizer.App.Services;
 
@@ -10,6 +11,7 @@ public static class DisplayRefreshRateService
     private const int CdsUpdateRegistry = 0x00000001;
     private const int CdsTest = 0x00000002;
     private const int DispChangeSuccessful = 0;
+    private static string BackupPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Orbit Tune", "Backups", "display-refresh-rate.txt");
 
     public static RefreshRateResult ApplyMaximumForPrimaryDisplay()
     {
@@ -60,9 +62,13 @@ public static class DisplayRefreshRateService
             return RefreshRateResult.Failed($"The display driver rejected {highestFrequency} Hz (code {testResult}). No settings were changed.");
         }
 
+        Directory.CreateDirectory(Path.GetDirectoryName(BackupPath)!);
+        if (!File.Exists(BackupPath)) File.WriteAllText(BackupPath, currentFrequency.ToString());
+
         var applyResult = ChangeDisplaySettings(ref best, CdsUpdateRegistry);
         if (applyResult != DispChangeSuccessful)
         {
+            File.Delete(BackupPath);
             return RefreshRateResult.Failed($"Windows could not apply {highestFrequency} Hz (code {applyResult}).");
         }
 
@@ -79,6 +85,24 @@ public static class DisplayRefreshRateService
         }
 
         return RefreshRateResult.Applied(currentFrequency, verifiedFrequency, current.dmPelsWidth, current.dmPelsHeight);
+    }
+
+    public static RefreshRateResult RestorePreviousForPrimaryDisplay()
+    {
+        if (!File.Exists(BackupPath) || !int.TryParse(File.ReadAllText(BackupPath).Trim(), out int previousHz))
+            return RefreshRateResult.Failed("No Orbit Tune refresh-rate change is active.");
+        var current = CreateDevMode();
+        if (!EnumDisplaySettings(null, EnumCurrentSettings, ref current))
+            return RefreshRateResult.Failed("Windows could not read the current primary-display mode.");
+        int currentHz = NormaliseFrequency(current.dmDisplayFrequency);
+        current.dmFields = DmDisplayFrequency;
+        current.dmDisplayFrequency = previousHz;
+        int test = ChangeDisplaySettings(ref current, CdsTest);
+        if (test != DispChangeSuccessful) return RefreshRateResult.Failed($"The display driver rejected {previousHz} Hz (code {test}).");
+        int applied = ChangeDisplaySettings(ref current, CdsUpdateRegistry);
+        if (applied != DispChangeSuccessful) return RefreshRateResult.Failed($"Windows could not restore {previousHz} Hz (code {applied}).");
+        File.Delete(BackupPath);
+        return RefreshRateResult.Applied(currentHz, previousHz, current.dmPelsWidth, current.dmPelsHeight);
     }
 
     private static int NormaliseFrequency(int frequency) => frequency <= 1 ? 0 : frequency;

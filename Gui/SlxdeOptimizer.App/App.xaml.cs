@@ -12,7 +12,7 @@ public partial class App : Application
 
         try
         {
-            var window = new MainWindow();
+            var window = new WebMainWindow();
             MainWindow = window;
             window.Show();
 
@@ -22,7 +22,7 @@ public partial class App : Application
                 window.Dispatcher.BeginInvoke(new Action(() =>
                     SlxdeDialog.Show(
                         window,
-                        "SLXDE OPTI was updated successfully.",
+                        "Orbit Tune was updated successfully.",
                         "Update Complete",
                         MessageBoxButton.OK,
                         MessageBoxImage.Information)));
@@ -32,7 +32,7 @@ public partial class App : Application
         {
             SlxdeDialog.Show(null,
                 ex.ToString(),
-                "SLXDE'S OPTI startup error",
+                "Orbit Tune startup error",
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
             Shutdown(1);

@@ -1,0 +1,405 @@
+<Window x:Class="SlxdeOptimizer.App.ToolsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Orbit Tune Tools"
+        Icon="Assets/Brand/orbit_tune.ico"
+        Width="1280" Height="820" MinWidth="1080" MinHeight="700"
+        WindowStartupLocation="CenterOwner"
+        Background="#08060E"
+        FontFamily="{StaticResource OrbitBodyFont}"
+        FontWeight="Medium"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="False"
+        TextOptions.TextFormattingMode="Ideal"
+        TextOptions.TextRenderingMode="Auto"
+        TextOptions.TextHintingMode="Auto">
+    <Window.Resources>
+        <SolidColorBrush x:Key="LabPanel" Color="#12101A"/>
+        <SolidColorBrush x:Key="LabPanelAlt" Color="#0B0810"/>
+        <SolidColorBrush x:Key="LabStroke" Color="#2A2235"/>
+        <SolidColorBrush x:Key="LabText" Color="#F8F6FC"/>
+        <SolidColorBrush x:Key="LabMuted" Color="#948A9F"/>
+
+        <Style x:Key="LabButton" TargetType="Button" BasedOn="{StaticResource ApplyButton}">
+            <Setter Property="MinWidth" Value="120"/>
+            <Setter Property="Margin" Value="0,0,10,0"/>
+            <Setter Property="Background" Value="#8B46DF"/>
+            <Setter Property="BorderBrush" Value="#A968EC"/>
+        </Style>
+        <Style x:Key="SecondaryButton" TargetType="Button">
+            <Setter Property="Foreground" Value="#F2EAF8"/>
+            <Setter Property="Background" Value="#14101E"/>
+            <Setter Property="BorderBrush" Value="#2A2235"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="16,10"/>
+            <Setter Property="MinWidth" Value="110"/>
+            <Setter Property="Margin" Value="0,0,10,0"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Root" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="10" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Root" Property="Background" Value="#1B1722"/></Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Root" Property="Opacity" Value="0.42"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="LabInput" TargetType="TextBox">
+            <Setter Property="Foreground" Value="{StaticResource LabText}"/>
+            <Setter Property="Background" Value="#0B0810"/>
+            <Setter Property="BorderBrush" Value="{StaticResource LabStroke}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="12,9"/>
+            <Setter Property="CaretBrush" Value="White"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+        <Style TargetType="ComboBoxItem">
+            <Setter Property="Foreground" Value="#F4EDF8"/>
+            <Setter Property="Background" Value="#14101E"/>
+            <Setter Property="Padding" Value="12,9"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBoxItem">
+                        <Border x:Name="ItemBorder"
+                                Background="{TemplateBinding Background}"
+                                Padding="{TemplateBinding Padding}"
+                                CornerRadius="5">
+                            <ContentPresenter VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsHighlighted" Value="True">
+                                <Setter TargetName="ItemBorder" Property="Background" Value="#241A35"/>
+                                <Setter Property="Foreground" Value="White"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="ItemBorder" Property="Background" Value="#1D1924"/>
+                                <Setter Property="Foreground" Value="White"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="ItemBorder" Property="Opacity" Value="0.45"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="ComboBox">
+            <Setter Property="Foreground" Value="#F4EDF8"/>
+            <Setter Property="Background" Value="#14101E"/>
+            <Setter Property="BorderBrush" Value="#2A2235"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="12,0,10,0"/>
+            <Setter Property="MinHeight" Value="38"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBox">
+                        <Grid>
+                            <Border x:Name="ComboBorder"
+                                    Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                    CornerRadius="6">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="34"/>
+                                    </Grid.ColumnDefinitions>
+                                    <ContentPresenter Margin="{TemplateBinding Padding}"
+                                                      VerticalAlignment="Center"
+                                                      HorizontalAlignment="Left"
+                                                      IsHitTestVisible="False"
+                                                      Content="{TemplateBinding SelectionBoxItem}"
+                                                      ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                                      ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"/>
+                                    <Path Grid.Column="1"
+                                          Width="8" Height="5"
+                                          HorizontalAlignment="Center"
+                                          VerticalAlignment="Center"
+                                          Fill="#CDBBDD"
+                                          Data="M 0 0 L 8 0 L 4 5 Z"/>
+                                </Grid>
+                            </Border>
+                            <ToggleButton Background="Transparent"
+                                          BorderThickness="0"
+                                          Focusable="False"
+                                          ClickMode="Press"
+                                          IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="ToggleButton">
+                                        <Border Background="Transparent"/>
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+                            </ToggleButton>
+                            <Popup x:Name="PART_Popup"
+                                   Placement="Bottom"
+                                   AllowsTransparency="True"
+                                   Focusable="False"
+                                   IsOpen="{TemplateBinding IsDropDownOpen}"
+                                   PopupAnimation="Fade">
+                                <Border Width="{Binding PlacementTarget.ActualWidth, RelativeSource={RelativeSource AncestorType=Popup}}"
+                                        MaxHeight="300"
+                                        Margin="0,3,0,0"
+                                        Padding="3"
+                                        Background="#14101E"
+                                        BorderBrush="#30273B"
+                                        BorderThickness="1"
+                                        CornerRadius="6">
+                                    <ScrollViewer VerticalScrollBarVisibility="Auto"
+                                                  HorizontalScrollBarVisibility="Disabled">
+                                        <ItemsPresenter/>
+                                    </ScrollViewer>
+                                </Border>
+                            </Popup>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="ComboBorder" Property="BorderBrush" Value="#684580"/>
+                                <Setter TargetName="ComboBorder" Property="Background" Value="#21142E"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                                <Setter TargetName="ComboBorder" Property="BorderBrush" Value="#A654FF"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="ComboBorder" Property="Opacity" Value="0.45"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="LabCard" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource LabPanel}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource LabStroke}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="14"/>
+            <Setter Property="Padding" Value="16"/>
+            <Setter Property="Margin" Value="0,0,10,10"/>
+        </Style>
+        <Style x:Key="MetricLabel" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{StaticResource LabMuted}"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+        <Style x:Key="MetricValue" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="FontSize" Value="22"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Margin" Value="0,5,0,0"/>
+        </Style>
+        <Style x:Key="InternetMetricCard" TargetType="Border">
+            <Setter Property="Background" Value="#100D17"/>
+            <Setter Property="BorderBrush" Value="#2B2338"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="13"/>
+            <Setter Property="Padding" Value="15,14"/>
+            <Setter Property="Margin" Value="0,0,10,10"/>
+        </Style>
+        <Style TargetType="TabControl">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+        </Style>
+        <Style TargetType="TabItem">
+            <Setter Property="Foreground" Value="{StaticResource LabMuted}"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="14,9"/>
+            <Setter Property="FontFamily" Value="{StaticResource OrbitDisplayFont}"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TabItem">
+                        <Border x:Name="Root" Background="{TemplateBinding Background}" CornerRadius="9" Padding="{TemplateBinding Padding}" Margin="0,0,7,0">
+                            <ContentPresenter ContentSource="Header"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Root" Property="Background" Value="#1D1924"/>
+                                <Setter Property="Foreground" Value="White"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Root" Property="Background" Value="#17141E"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="DataGrid">
+            <Setter Property="Background" Value="#0B0810"/>
+            <Setter Property="Foreground" Value="#F2EAF8"/>
+            <Setter Property="BorderBrush" Value="{StaticResource LabStroke}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="GridLinesVisibility" Value="None"/>
+            <Setter Property="HorizontalGridLinesBrush" Value="#201A28"/>
+            <Setter Property="RowBackground" Value="#101018"/>
+            <Setter Property="AlternatingRowBackground" Value="#12101A"/>
+            <Setter Property="HeadersVisibility" Value="Column"/>
+            <Setter Property="CanUserAddRows" Value="False"/>
+            <Setter Property="CanUserDeleteRows" Value="False"/>
+            <Setter Property="CanUserReorderColumns" Value="True"/>
+            <Setter Property="AutoGenerateColumns" Value="False"/>
+            <Setter Property="SelectionMode" Value="Single"/>
+            <Setter Property="SelectionUnit" Value="FullRow"/>
+            <Setter Property="RowHeight" Value="42"/>
+            <Setter Property="ColumnHeaderHeight" Value="40"/>
+        </Style>
+        <Style TargetType="DataGridColumnHeader">
+            <Setter Property="Background" Value="#14101E"/>
+            <Setter Property="Foreground" Value="#B9AFBF"/>
+            <Setter Property="BorderBrush" Value="#2A2235"/>
+            <Setter Property="BorderThickness" Value="0,0,1,1"/>
+            <Setter Property="Padding" Value="10,0"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+        <Style TargetType="DataGridCell">
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="10,0"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Style.Triggers>
+                <Trigger Property="IsSelected" Value="True">
+                    <Setter Property="Background" Value="#241A35"/>
+                    <Setter Property="Foreground" Value="White"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style TargetType="DataGridRow">
+            <Setter Property="Foreground" Value="#F2EAF8"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#17141E"/>
+                </Trigger>
+                <Trigger Property="IsSelected" Value="True">
+                    <Setter Property="Background" Value="#241A35"/>
+                    <Setter Property="Foreground" Value="White"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="28,24,28,20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="96"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="42"/>
+        </Grid.RowDefinitions>
+
+        <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="ORBIT CONTROL CENTRE" Foreground="#B467F2" FontSize="10" FontWeight="Bold" Margin="0,0,0,5"/><TextBlock Text="System tools" Foreground="White" FontFamily="{StaticResource OrbitDisplayFont}" FontSize="29" FontWeight="SemiBold"/>
+                <TextBlock Text="Startup control, storage checks and internet quality — simple, practical and explicit." Foreground="{StaticResource LabMuted}" FontSize="13" FontWeight="Normal" Margin="0,6,0,0"/>
+            </StackPanel>
+            <Border Grid.Column="1" Background="#12101A" BorderBrush="{StaticResource LabStroke}" BorderThickness="1" CornerRadius="12" Padding="14,9" VerticalAlignment="Center">
+                <TextBlock x:Name="TxtLabStatus" Text="Ready" Foreground="#C8B5D2"/>
+            </Border>
+        </Grid>
+
+        <TabControl x:Name="LabTabs" Grid.Row="1">
+            <TabItem Header="Autoruns">
+                <Grid Margin="0,16,0,0">
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <Border Style="{StaticResource LabCard}">
+                        <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="250"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <StackPanel><TextBlock Text="Startup apps" Foreground="White" FontFamily="{StaticResource OrbitDisplayFont}" FontSize="17" FontWeight="Bold"/><TextBlock Text="Review what starts with Windows. Protected Windows entries remain locked, and anything Orbit changes has a restore path." Foreground="{StaticResource LabMuted}" TextWrapping="Wrap" Margin="0,5,20,0"/></StackPanel>
+                            <StackPanel Grid.Column="1" Margin="10,0"><TextBlock Text="SEARCH APPS" Style="{StaticResource MetricLabel}" Margin="0,0,0,4"/><TextBox x:Name="TxtAutorunSearch" Style="{StaticResource LabInput}" ToolTip="Search by app, publisher or start-up type" TextChanged="AutorunFilter_Changed"/></StackPanel>
+                            <StackPanel Grid.Column="2" Orientation="Horizontal"><CheckBox x:Name="ChkShowMicrosoft" Content="Show Windows items" Foreground="#D8C9DF" VerticalAlignment="Center" Margin="0,0,12,0" Checked="AutorunFilter_Changed" Unchecked="AutorunFilter_Changed"/><Button Content="SCAN AGAIN" Style="{StaticResource LabButton}" Click="ScanAutoruns_Click"/></StackPanel>
+                        </Grid>
+                    </Border>
+                    <DataGrid x:Name="DgAutoruns" Grid.Row="1" Margin="0,0,10,10" SelectionChanged="AutorunSelection_Changed">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Status" Binding="{Binding StatusDisplay}" Width="85"/>
+                            <DataGridTextColumn Header="App or task" Binding="{Binding Name}" Width="1.7*"/>
+                            <DataGridTextColumn Header="Starts from" Binding="{Binding Type}" Width="170"/>
+                            <DataGridTextColumn Header="Made by" Binding="{Binding Publisher}" Width="180"/>
+                            <DataGridTextColumn Header="Orbit Tune advice" Binding="{Binding AdviceDisplay}" Width="190"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <Grid Grid.Row="2"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel VerticalAlignment="Center"><TextBlock x:Name="TxtAutorunSummary" Foreground="#CDBBD7"/><TextBlock x:Name="TxtAutorunSelection" Text="Select a row to see what you can do with it." Foreground="{StaticResource LabMuted}" Margin="0,3,18,0" TextTrimming="CharacterEllipsis"/></StackPanel><StackPanel Grid.Column="1" Orientation="Horizontal"><Button Content="CHANGE HISTORY" Style="{StaticResource SecondaryButton}" Click="ViewAutorunHistory_Click"/><Button Content="TURN OFF" Style="{StaticResource SecondaryButton}" Click="DisableAutorun_Click"/><Button Content="RESTORE" Style="{StaticResource SecondaryButton}" Click="RestoreAutorun_Click"/></StackPanel></Grid>
+                </Grid>
+            </TabItem>
+
+            <TabItem Header="Storage">
+                <Grid Margin="0,16,0,0">
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <Border Style="{StaticResource LabCard}">
+                        <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel><TextBlock Text="Storage health" Foreground="White" FontFamily="{StaticResource OrbitDisplayFont}" FontSize="17" FontWeight="Bold"/><TextBlock Text="Check drive health, wear, free space and TRIM. Orbit never defragments an SSD." Foreground="{StaticResource LabMuted}" Margin="0,5,0,0"/></StackPanel><Button Grid.Column="1" Content="SCAN DRIVES" Style="{StaticResource LabButton}" Click="ScanStorage_Click"/></Grid>
+                    </Border>
+                    <DataGrid x:Name="DgStorage" Grid.Row="1" Margin="0,0,10,10">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Drive" Binding="{Binding Drive}" Width="65"/>
+                            <DataGridTextColumn Header="Model" Binding="{Binding Model}" Width="1.5*"/>
+                            <DataGridTextColumn Header="Media" Binding="{Binding MediaType}" Width="90"/>
+                            <DataGridTextColumn Header="Health" Binding="{Binding Health}" Width="100"/>
+                            <DataGridTextColumn Header="Free" Binding="{Binding FreeDisplay}" Width="120"/>
+                            <DataGridTextColumn Header="Temp" Binding="{Binding TemperatureDisplay}" Width="80"/>
+                            <DataGridTextColumn Header="Wear" Binding="{Binding WearDisplay}" Width="80"/>
+                            <DataGridTextColumn Header="TRIM" Binding="{Binding TrimDisplay}" Width="75"/>
+                            <DataGridTextColumn Header="Warning" Binding="{Binding Warning}" Width="1.5*"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <Grid Grid.Row="2"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock x:Name="TxtStorageStatus" Foreground="{StaticResource LabMuted}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,20,0"/><StackPanel Grid.Column="1" Orientation="Horizontal"><Button Content="MAINTAIN DRIVE" Style="{StaticResource SecondaryButton}" Click="MaintainDrive_Click"/><Button Content="CHECK WINDOWS STORE" Style="{StaticResource SecondaryButton}" Click="AnalyseComponentStore_Click"/><Button Content="CLEAN WINDOWS STORE" Style="{StaticResource SecondaryButton}" Click="CleanupComponentStore_Click"/></StackPanel></Grid>
+                </Grid>
+            </TabItem>
+
+            <TabItem Header="Internet">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,16,0,0">
+                    <StackPanel>
+                        <Grid Margin="0,0,10,12">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="390"/></Grid.ColumnDefinitions>
+                            <StackPanel VerticalAlignment="Center" Margin="2,0,30,0">
+                                <TextBlock Text="CONNECTION CHECK" Foreground="#B467F2" FontSize="10" FontWeight="Bold"/>
+                                <TextBlock Text="Internet quality" Foreground="White" FontFamily="{StaticResource OrbitDisplayFont}" FontSize="25" FontWeight="SemiBold" Margin="0,5,0,0"/>
+                                <TextBlock Text="See how responsive and stable your connection stays while it is busy. Orbit only measures; it does not change network settings." Foreground="{StaticResource LabMuted}" FontSize="13" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                            </StackPanel>
+                            <Border Grid.Column="1" Style="{StaticResource LabCard}" Margin="0">
+                                <StackPanel>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="130"/></Grid.ColumnDefinitions>
+                                        <StackPanel Margin="0,0,10,0"><TextBlock Text="TEST SERVER" Style="{StaticResource MetricLabel}"/><TextBox x:Name="TxtPingTarget" Text="1.1.1.1" Style="{StaticResource LabInput}" Margin="0,5,0,0"/></StackPanel>
+                                        <StackPanel Grid.Column="1"><TextBlock Text="TEST LENGTH" Style="{StaticResource MetricLabel}"/><ComboBox x:Name="CmbNetworkSamples" Margin="0,5,0,0" SelectedIndex="1"><ComboBoxItem Content="Short" Tag="10"/><ComboBoxItem Content="Normal" Tag="20"/><ComboBoxItem Content="Thorough" Tag="40"/></ComboBox></StackPanel>
+                                    </Grid>
+                                    <TextBlock x:Name="TxtNetworkAdapter" Foreground="#C79AFF" FontSize="12" Margin="1,10,0,10" TextTrimming="CharacterEllipsis"/>
+                                    <Button x:Name="BtnNetworkBaseline" Content="RUN INTERNET TEST" Style="{StaticResource LabButton}" Click="RunNetworkBaseline_Click" HorizontalAlignment="Stretch" Margin="0"/>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+                        <ItemsControl x:Name="DgNetworkResults" Visibility="Collapsed">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                            <Border Style="{StaticResource InternetMetricCard}"><StackPanel><TextBlock Text="IDLE PING" Style="{StaticResource MetricLabel}"/><TextBlock Text="{Binding IdlePingMs, StringFormat={}{0:N1} ms}" Style="{StaticResource MetricValue}"/><TextBlock Text="Connection at rest" Foreground="{StaticResource LabMuted}" FontSize="11" Margin="0,5,0,0"/></StackPanel></Border>
+                                            <Border Grid.Column="1" Style="{StaticResource InternetMetricCard}"><StackPanel><TextBlock Text="LOADED PING" Style="{StaticResource MetricLabel}"/><TextBlock Text="{Binding LoadedPingMs, StringFormat={}{0:N1} ms}" Style="{StaticResource MetricValue}"/><TextBlock Text="While downloading" Foreground="{StaticResource LabMuted}" FontSize="11" Margin="0,5,0,0"/></StackPanel></Border>
+                                            <Border Grid.Column="2" Style="{StaticResource InternetMetricCard}"><StackPanel><TextBlock Text="BUFFERBLOAT" Style="{StaticResource MetricLabel}"/><TextBlock Text="{Binding BufferbloatDisplay}" Style="{StaticResource MetricValue}"/><TextBlock><Run Text="Grade " Foreground="{StaticResource LabMuted}"/><Run Text="{Binding BufferbloatGrade}" Foreground="#C47CFF" FontWeight="Bold"/></TextBlock></StackPanel></Border>
+                                            <Border Grid.Column="3" Style="{StaticResource InternetMetricCard}" Margin="0,0,0,10"><StackPanel><TextBlock Text="DOWNLOAD" Style="{StaticResource MetricLabel}"/><TextBlock Text="{Binding ThroughputMbps, StringFormat={}{0:N1} Mbps}" Style="{StaticResource MetricValue}"/><TextBlock Text="During Orbit's load" Foreground="{StaticResource LabMuted}" FontSize="11" Margin="0,5,0,0"/></StackPanel></Border>
+                                        </Grid>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition Width="2*"/></Grid.ColumnDefinitions>
+                                            <Border Style="{StaticResource InternetMetricCard}"><StackPanel><TextBlock Text="JITTER" Style="{StaticResource MetricLabel}"/><TextBlock Text="{Binding JitterMs, StringFormat={}{0:N1} ms}" Style="{StaticResource MetricValue}"/><TextBlock Text="Lower is steadier" Foreground="{StaticResource LabMuted}" FontSize="11" Margin="0,5,0,0"/></StackPanel></Border>
+                                            <Border Grid.Column="1" Style="{StaticResource InternetMetricCard}"><StackPanel><TextBlock Text="PACKET LOSS" Style="{StaticResource MetricLabel}"/><TextBlock Text="{Binding PacketLossDisplay}" Style="{StaticResource MetricValue}"/><TextBlock Text="Lost replies / attempts" Foreground="{StaticResource LabMuted}" FontSize="11" Margin="0,5,0,0"/></StackPanel></Border>
+                                            <Border Grid.Column="2" Style="{StaticResource InternetMetricCard}" Margin="0,0,0,10" Background="#171020" BorderBrush="#4A2865"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel VerticalAlignment="Center"><TextBlock Text="CONNECTION RESULT" Foreground="#B467F2" FontSize="10" FontWeight="Bold"/><TextBlock Text="Responsive connection" Foreground="{StaticResource LabMuted}" FontSize="12" Margin="0,6,0,0"/></StackPanel><TextBlock Grid.Column="1" Text="{Binding Grade}" Foreground="White" FontFamily="{StaticResource OrbitDisplayFont}" FontSize="22" FontWeight="Bold" VerticalAlignment="Center" TextAlignment="Right"/></Grid></Border>
+                                        </Grid>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <Border Style="{StaticResource LabCard}" Background="#100C17" BorderBrush="#382549" Padding="18"><StackPanel><TextBlock Text="WHAT THE RESULT MEANS" Foreground="#B467F2" FontSize="10" FontWeight="Bold"/><TextBlock x:Name="TxtNetworkDecision" Text="Run the test to measure the quality of your current internet connection. No settings will be changed." Foreground="White" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,7,0,0"/><TextBlock Text="Bufferbloat is extra delay while the connection is busy. Wi-Fi conditions and internet congestion can change results, so repeat unusual readings before acting on them." Foreground="{StaticResource LabMuted}" TextWrapping="Wrap" Margin="0,8,0,0"/></StackPanel></Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+        </TabControl>
+
+        <TextBlock Grid.Row="2" Text="Nothing here changes Windows unless you choose an action. Protected entries stay locked and SSDs are never defragmented." Foreground="#6F6578" VerticalAlignment="Center"/>
+    </Grid>
+</Window>

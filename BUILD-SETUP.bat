@@ -1,12 +1,12 @@
 @echo off
 setlocal
 cd /d "%~dp0"
-title SLXDE OPTI Setup Builder
+title Orbit Tune Setup Builder
 
-echo Building the SLXDE OPTI installer...
+echo Building the Orbit Tune installer...
 echo.
 
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0Installer\Build-Setup.ps1" -InstallInnoSetup
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0Installer\Build-Setup.ps1" -InstallInnoSetup -InstallDotNetSdk
 
 if errorlevel 1 (
     echo.
@@ -18,7 +18,7 @@ if errorlevel 1 (
 
 echo.
 echo Finished. Your installer is in:
-echo artifacts\installer\SLXDE-OPTI-Setup.exe
+echo artifacts\installer\Orbit-Tune-Setup.exe
 echo.
 start "" "%~dp0artifacts\installer"
 pause

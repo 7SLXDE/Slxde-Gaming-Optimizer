@@ -20,9 +20,3 @@ function Write-Status {
     }
 }
 
-function Show-Section {
-    param([string]$Title)
-    Write-Host ""
-    Write-Host $Title -ForegroundColor Yellow
-    Write-Host ("-" * 58) -ForegroundColor DarkGray
-}

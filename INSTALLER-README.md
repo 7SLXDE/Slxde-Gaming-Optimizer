@@ -1,34 +1,31 @@
-# SLXDE OPTI installer
+# Orbit Tune installer
 
-The finished file to send to friends is:
+The finished file to send to other Windows PCs is:
 
-`artifacts\installer\SLXDE-OPTI-Setup.exe`
+`artifacts\installer\Orbit-Tune-Setup.exe`
 
-Version `0.15.4.0` is the final version friends need to install manually. Once it is installed, future GitHub Releases can be downloaded and installed from **Check for Updates** inside SLXDE OPTI.
+## Build on Windows
 
-## Build it on your Windows PC
-
-1. Extract the complete source ZIP.
+1. Open the checked-out source folder.
 2. Double-click `BUILD-SETUP.bat`.
-3. Allow Inno Setup to be installed if it is not already present.
-4. Wait for the installer folder to open.
-5. Send only `SLXDE-OPTI-Setup.exe` to your friends.
+3. Accept the official .NET 8 SDK or Inno Setup installation if either is missing.
+4. The AMD ADLX bridge also needs CMake + the Visual C++ x64 toolchain. If those are not installed, use the included GitHub Actions build (the Windows runner already has them).
+5. Wait for the installer folder to open.
+6. Send `Orbit-Tune-Setup.exe` to your friends.
 
-The builder publishes a self-contained Windows x64 app. Friends do not need the .NET SDK, PowerShell commands or the source ZIP.
+The resulting installer contains a self-contained Windows x64 build. Give users only `Orbit-Tune-Setup.exe`; they do not need the source, the .NET SDK, or Inno Setup.
 
-## Build it with GitHub
+## Publish with GitHub Actions
 
-The included `build-installer.yml` workflow builds the same installer on a Windows GitHub runner. Run **Build Windows Installer** from the Actions tab and download the `SLXDE-OPTI-Setup` artifact.
+The included `.github/workflows/build-installer.yml` workflow builds the same installer from the current repository on a Windows runner. Run **Build and publish Orbit Tune installer** from the Actions tab for a downloadable test artifact, or push a version tag such as `v0.23.3.4` to create a public release.
 
-For each public update:
+Tagged builds attach these files to the matching GitHub release:
 
-1. Update the version in `SlxdeOptimizer.App.csproj`.
-2. Push the source to GitHub.
-3. Push a matching version tag, such as `v0.15.4.0`.
-4. The workflow creates the GitHub Release and attaches `SLXDE-OPTI-Setup.exe` plus `SLXDE-OPTI-Setup.exe.sha256`.
+- `Orbit-Tune-Setup.exe`
+- `Orbit-Tune-Setup.exe.sha256`
 
-Installed copies use those two release files for secure in-app updates. Do not rename either release asset.
+Orbit Tune's updater expects those exact asset names.
 
-## Windows SmartScreen
+## SmartScreen
 
-The installer is currently unsigned. Windows may show an “Unknown publisher” SmartScreen warning. Code-sign the setup and application executables with a trusted certificate before selling or widely distributing the app.
+The installer is unsigned. Windows may show an Unknown publisher warning. A trusted code-signing certificate is recommended before wide public distribution or any paid release.

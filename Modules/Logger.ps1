@@ -2,7 +2,7 @@
 # Logger.ps1
 # =====================================================
 
-$script:LogFolder = Join-Path "$PSScriptRoot\.." "Logs"
+$script:LogFolder = Join-Path $env:ProgramData "Orbit Tune\Logs"
 $script:LogFile = Join-Path $script:LogFolder "$(Get-Date -Format 'yyyy-MM-dd').log"
 
 function Initialize-Logger {
@@ -24,17 +24,6 @@ function Write-Log {
     Initialize-Logger
     $Time = Get-Date -Format "yyyy-MM-dd HH:mm:ss"
     Add-Content -Path $script:LogFile -Value "[$Time] [$Level] $Message"
-}
-
-function Show-LatestLog {
-    Show-Banner
-    Write-Host "Latest Log" -ForegroundColor Yellow
-    Write-Host ("-" * 58) -ForegroundColor DarkGray
-
-    Initialize-Logger
-    Get-Content $script:LogFile -Tail 40
-
-    Pause-App
 }
 
 Initialize-Logger

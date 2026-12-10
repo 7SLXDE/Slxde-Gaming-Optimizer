@@ -15,14 +15,19 @@ function Get-GuiGamingAnalysis {
         $PowerPlan = Get-PowerPlan
         $Ultimate  = Test-UltimatePerformance
         $MsiStatus = Get-GuiGpuMsiStatusShort
-        $Score     = Get-GamingScore $GameMode $GameDVR $Xbox $HAGS $WinOpt $PowerPlan
+        $ChecksPassed = @(
+            $GameMode -eq 'Enabled'
+            $GameDVR -eq 'Disabled'
+            $Xbox -eq 'Disabled'
+            $WinOpt -eq 'Enabled'
+        ).Where({ $_ }).Count
 
-        Write-Log "GUI analysis completed. Score: $Score/100"
+        Write-Log "GUI analysis completed. Core checks passed: $ChecksPassed/4"
 
         return @"
 Gaming analysis complete.
 
-Score: $Score / 100
+Core Checks Passed: $ChecksPassed / 4
 
 Game Mode: $GameMode
 Game DVR: $GameDVR
@@ -44,14 +49,15 @@ function Set-GuiSlxdePowerPlan {
     if (!(Assert-Admin)) { return "Failed - run the app as Administrator" }
 
     try {
-        Write-Log "GUI creating/loading SLXDE power plan"
+        Save-OrbitPreviousPowerPlan
+        Write-Log "GUI creating or loading the Orbit Tune power plan"
 
         $ExistingGuid = Get-SlxdePowerPlanGuid
 
         if ($ExistingGuid) {
             powercfg /setactive $ExistingGuid | Out-Null
             Set-SlxdePowerPlanSettings -Guid $ExistingGuid | Out-Null
-            Write-Log "GUI existing SLXDE power plan activated and optimised"
+            Write-Log "GUI existing Orbit Tune power plan activated and optimised"
             return "Success - Optimal Power Plan activated and optimised"
         }
 
@@ -63,19 +69,19 @@ function Set-GuiSlxdePowerPlan {
         }
 
         if (!$Guid) {
-            Write-Log "GUI could not create SLXDE power plan GUID" "ERROR"
+            Write-Log "GUI could not create the Orbit Tune power plan GUID" "ERROR"
             return "Failed - could not create power plan"
         }
 
-        powercfg -changename $Guid "Optimal Power Plan" "Created by SLXDE OPTI" | Out-Null
+        powercfg -changename $Guid "Optimal Power Plan" "Created by Orbit Tune" | Out-Null
         powercfg /setactive $Guid | Out-Null
         Set-SlxdePowerPlanSettings -Guid $Guid | Out-Null
 
-        Write-Log "GUI SLXDE power plan created, optimised and activated"
+        Write-Log "GUI Orbit Tune power plan created, optimised and activated"
         return "Success - Optimal Power Plan created and activated"
     }
     catch {
-        Write-Log "GUI failed creating SLXDE power plan: $($_.Exception.Message)" "ERROR"
+        Write-Log "GUI failed creating the Orbit Tune power plan: $($_.Exception.Message)" "ERROR"
         return "Failed: $($_.Exception.Message)"
     }
 }
@@ -86,6 +92,7 @@ function Get-GuiLatestLog {
 
         $RepoRoot = Split-Path -Parent $PSScriptRoot
         $Candidates += Join-Path $RepoRoot "Logs"
+        $Candidates += Join-Path $env:ProgramData "Orbit Tune\Logs"
         $Candidates += Join-Path $env:ProgramData "Slxde Gaming Optimizer\Logs"
         $Candidates += Join-Path $env:ProgramData "Slxde's Gaming Opti\Logs"
 
@@ -110,22 +117,20 @@ function Get-GuiLatestLog {
     }
 }
 
-function Invoke-GuiSystemFileCheck {
-    return Invoke-SystemFileCheck
-}
-
-function Invoke-GuiWindowsImageRepair {
-    return Invoke-WindowsImageRepair
-}
-
 function Open-GuiBackupFolder {
     return Open-SlxdeBackupFolder
 }
 
 function Restore-GuiLatestBackup {
-    return Restore-SlxdeLatestBackup
+    return Restore-SlxdeLatestBackup -SkipConfirmation
 }
 
+
+function Get-OrbitNetworkPackBackupPath {
+    $folder = Join-Path $env:ProgramData 'Orbit Tune\Network'
+    New-Item -ItemType Directory -Path $folder -Force | Out-Null
+    return (Join-Path $folder 'network-pack-backup.json')
+}
 
 function Invoke-GuiNetworkPack {
     if (!(Assert-Admin)) { return "Failed - run the app as Administrator" }
@@ -136,8 +141,9 @@ function Invoke-GuiNetworkPack {
         ipconfig /flushdns | Out-Null
         $Messages.Add("DNS cache flushed")
 
-        $Adapters = Get-NetAdapter -Physical -ErrorAction SilentlyContinue |
-            Where-Object { $_.Status -eq "Up" }
+        $Adapters = @()
+        $ActiveAdapter = Get-SlxdeActiveInternetAdapter
+        if ($ActiveAdapter) { $Adapters = @($ActiveAdapter) }
 
         if (!$Adapters) {
             $Messages.Add("No active physical adapters found")
@@ -146,10 +152,55 @@ function Invoke-GuiNetworkPack {
             foreach ($Adapter in $Adapters) {
                 $Messages.Add("Adapter: $($Adapter.Name)")
 
+                $SafeProperties = @(
+                    @{ Pattern = '(?i)^Energy Efficient Ethernet$|Advanced EEE|EEE Max Support Speed'; Values = @('Disabled','Off'); Label = 'Energy Efficient Ethernet' },
+                    @{ Pattern = '(?i)^Green Ethernet$'; Values = @('Disabled','Off'); Label = 'Green Ethernet' },
+                    @{ Pattern = '(?i)^Enable PME$|^PME Enable$|Power Management Event'; Values = @('Disabled','Off'); Label = 'Enable PME' },
+                    @{ Pattern = '(?i)^Gigabit Lite$'; Values = @('Disabled','Off'); Label = 'Gigabit Lite' },
+                    @{ Pattern = '(?i)^Log Link State Event$|Link State Event Logging'; Values = @('Disabled','Off'); Label = 'Log Link State Event' },
+                    @{ Pattern = '(?i)^Reduce Speed On Power Down$|Reduce Link Speed.*Power'; Values = @('Disabled','Off'); Label = 'Reduce Speed on Power Down' },
+                    @{ Pattern = '(?i)^Power Saving Mode$'; Values = @('Disabled','Off'); Label = 'Power Saving Mode' },
+                    @{ Pattern = '(?i)^Ultra Low Power Mode$|^ULP Mode$'; Values = @('Disabled','Off'); Label = 'Ultra Low Power Mode' },
+                    @{ Pattern = '(?i)^Wake on Magic Packet$'; Values = @('Disabled','Off'); Label = 'Wake on Magic Packet' },
+                    @{ Pattern = '(?i)^Wake on Pattern Match$'; Values = @('Disabled','Off'); Label = 'Wake on Pattern Match' }
+                )
+                $MatchedProperties = @(Get-OrbitAdapterPropertyMatches -AdapterName $Adapter.Name -Targets $SafeProperties)
+
+                $BackupPath = Get-OrbitNetworkPackBackupPath
+                if (Test-Path $BackupPath) {
+                    try {
+                        $ExistingBackup = Get-Content -LiteralPath $BackupPath -Raw | ConvertFrom-Json
+                        if ($ExistingBackup.Adapter -and $ExistingBackup.Adapter -ne $Adapter.Name) {
+                            return "Failed - Network Pack has saved restore values for '$($ExistingBackup.Adapter)'. Restore that Network Pack before applying it to '$($Adapter.Name)'."
+                        }
+                    }
+                    catch {
+                        return 'Failed - the existing Network Pack restore snapshot could not be read safely. Use Restore Network Pack before applying it again.'
+                    }
+                }
+                if (!(Test-Path $BackupPath)) {
+                    $CurrentAdvanced = @(foreach ($Match in $MatchedProperties) {
+                        [pscustomobject]@{
+                            DisplayName = [string]$Match.Property.DisplayName
+                            DisplayValue = [string]$Match.Property.DisplayValue
+                            RegistryValue = @($Match.Property.RegistryValue)
+                        }
+                    })
+                    $CurrentPower = Get-NetAdapterPowerManagement -Name $Adapter.Name -ErrorAction SilentlyContinue
+                    [pscustomobject]@{
+                        Adapter = $Adapter.Name
+                        Created = (Get-Date).ToString('o')
+                        AdvancedProperties = $CurrentAdvanced
+                        PowerManagement = if ($CurrentPower) {
+                            $CurrentPower | Select-Object AllowComputerToTurnOffDevice, D0PacketCoalescing, DeviceSleepOnDisconnect, ArpOffload, NSOffload, RsnRekeyOffload, SelectiveSuspend, WakeOnMagicPacket, WakeOnPattern
+                        } else { $null }
+                    } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $BackupPath -Encoding UTF8
+                }
+
                 try {
                     $PowerProps = Get-NetAdapterPowerManagement -Name $Adapter.Name -ErrorAction SilentlyContinue
                     if ($PowerProps) {
-                        Disable-NetAdapterPowerManagement -Name $Adapter.Name -ErrorAction SilentlyContinue
+                        Disable-NetAdapterPowerManagement -Name $Adapter.Name -NoRestart -ErrorAction SilentlyContinue
                         $Messages.Add("  Power saving disabled where supported")
                     }
                 }
@@ -157,22 +208,10 @@ function Invoke-GuiNetworkPack {
                     $Messages.Add("  Power saving not supported on this adapter")
                 }
 
-                $SafeProperties = @(
-                    @{ Name = "Energy Efficient Ethernet"; Value = "Disabled" },
-                    @{ Name = "Green Ethernet"; Value = "Disabled" },
-                    @{ Name = "Power Saving Mode"; Value = "Disabled" },
-                    @{ Name = "Ultra Low Power Mode"; Value = "Disabled" },
-                    @{ Name = "Wake on Magic Packet"; Value = "Disabled" },
-                    @{ Name = "Wake on Pattern Match"; Value = "Disabled" }
-                )
-
-                foreach ($Prop in $SafeProperties) {
+                foreach ($Match in $MatchedProperties) {
                     try {
-                        $AdvancedProp = Get-NetAdapterAdvancedProperty -Name $Adapter.Name -DisplayName $Prop.Name -ErrorAction SilentlyContinue
-                        if ($AdvancedProp) {
-                            Set-NetAdapterAdvancedProperty -Name $Adapter.Name -DisplayName $Prop.Name -DisplayValue $Prop.Value -NoRestart -ErrorAction SilentlyContinue
-                            $Messages.Add("  $($Prop.Name): $($Prop.Value)")
-                        }
+                        Set-NetAdapterAdvancedProperty -Name $Adapter.Name -DisplayName $Match.Property.DisplayName -DisplayValue $Match.TargetValue -NoRestart -ErrorAction Stop
+                        $Messages.Add("  $($Match.Label): $($Match.TargetValue)")
                     }
                     catch {
                         # Skip unsupported adapter properties quickly.
@@ -190,12 +229,58 @@ function Invoke-GuiNetworkPack {
     }
 }
 
+function Restore-GuiNetworkPack {
+    if (!(Assert-Admin)) { return 'Failed - run Orbit Tune as Administrator.' }
+    try {
+        $path = Get-OrbitNetworkPackBackupPath
+        if (!(Test-Path $path)) { return 'Failed - no Network Pack backup exists yet.' }
+        $backup = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json
+        $restored = 0
+        foreach ($property in @($backup.AdvancedProperties)) {
+            if (!$property.DisplayName) { continue }
+            try {
+                $registry = @($property.RegistryValue)
+                if ($registry.Count -gt 0 -and $null -ne $registry[0]) {
+                    Set-NetAdapterAdvancedProperty -Name $backup.Adapter -DisplayName $property.DisplayName -RegistryValue $registry -NoRestart -ErrorAction Stop
+                }
+                else {
+                    Set-NetAdapterAdvancedProperty -Name $backup.Adapter -DisplayName $property.DisplayName -DisplayValue $property.DisplayValue -NoRestart -ErrorAction Stop
+                }
+                $restored++
+            } catch {}
+        }
+        try {
+            if ($backup.PowerManagement) {
+                $currentPower = Get-NetAdapterPowerManagement -Name $backup.Adapter -ErrorAction Stop
+                foreach ($name in @('AllowComputerToTurnOffDevice','D0PacketCoalescing','DeviceSleepOnDisconnect','ArpOffload','NSOffload','RsnRekeyOffload','SelectiveSuspend','WakeOnMagicPacket','WakeOnPattern')) {
+                    $value = [string]$backup.PowerManagement.$name
+                    if ($value -in @('Enabled','Disabled')) { $currentPower.$name = $value }
+                }
+                $currentPower | Set-NetAdapterPowerManagement -NoRestart -ErrorAction Stop | Out-Null
+            }
+        } catch {}
+        Remove-Item -LiteralPath $path -Force
+        return "Network Pack restored $restored saved driver properties for $($backup.Adapter). Reconnect or restart if the adapter does not refresh immediately."
+    }
+    catch { return "Failed: $($_.Exception.Message)" }
+}
+
 function Set-GuiPreferIPv4 {
     if (!(Assert-Admin)) { return "Failed - run the app as Administrator" }
 
     try {
         $Path = "HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip6\Parameters"
-        New-Item -Path $Path -Force | Out-Null
+        Confirm-OrbitRegKey -Path $Path
+        $BackupPath = Join-Path $env:ProgramData 'Orbit Tune\Network\ip-preference-backup.json'
+        if (!(Test-Path $BackupPath)) {
+            New-Item -ItemType Directory -Path (Split-Path $BackupPath -Parent) -Force | Out-Null
+            $Key = Get-Item $Path -ErrorAction Stop
+            $Exists = $Key.GetValueNames() -contains 'DisabledComponents'
+            [pscustomobject]@{
+                Exists = [bool]$Exists
+                Value = if ($Exists) { [int]$Key.GetValue('DisabledComponents') } else { $null }
+            } | ConvertTo-Json | Set-Content -LiteralPath $BackupPath -Encoding UTF8
+        }
         New-ItemProperty -Path $Path -Name "DisabledComponents" -Value 0x20 -PropertyType DWord -Force | Out-Null
 
         Write-Log "GUI set Windows to prefer IPv4 while keeping IPv6 enabled"
@@ -212,7 +297,20 @@ function Restore-GuiIpPreference {
 
     try {
         $Path = "HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip6\Parameters"
-        Remove-ItemProperty -Path $Path -Name "DisabledComponents" -ErrorAction SilentlyContinue
+        $BackupPath = Join-Path $env:ProgramData 'Orbit Tune\Network\ip-preference-backup.json'
+        if (Test-Path $BackupPath) {
+            $Saved = Get-Content -LiteralPath $BackupPath -Raw | ConvertFrom-Json
+            if ($Saved.Exists) {
+                New-ItemProperty -Path $Path -Name 'DisabledComponents' -Value ([int]$Saved.Value) -PropertyType DWord -Force | Out-Null
+            }
+            else {
+                Remove-ItemProperty -Path $Path -Name 'DisabledComponents' -ErrorAction SilentlyContinue
+            }
+            Remove-Item -LiteralPath $BackupPath -Force
+        }
+        else {
+            Remove-ItemProperty -Path $Path -Name "DisabledComponents" -ErrorAction SilentlyContinue
+        }
 
         Write-Log "GUI restored the default Windows IPv4/IPv6 preference"
         return "Success - default Windows IPv4/IPv6 preference restored. Restart required."
@@ -242,9 +340,7 @@ function Reset-GuiNetworkStack {
 
 function Get-GuiActiveAdapterInfo {
     try {
-        $Adapter = Get-NetAdapter |
-            Where-Object { $_.Status -eq "Up" } |
-            Select-Object -First 1
+        $Adapter = Get-SlxdeActiveInternetAdapter
 
         if (!$Adapter) {
             return "No active network adapter found."
@@ -293,14 +389,6 @@ function Open-GuiRefreshRateSettings {
     }
 }
 
-function Restore-GuiLatestBackup {
-    return Restore-SlxdeLatestBackup
-}
-
-function Open-GuiBackupFolder {
-    return Open-SlxdeBackupFolder
-}
-
 function Open-GuiSystemRestore {
     try {
         Start-Process "rstrui.exe"
@@ -317,29 +405,6 @@ function Open-GuiSystemProtection {
         Start-Process "SystemPropertiesProtection.exe"
         Write-Log "GUI opened System Protection settings"
         return "Opened System Protection / Restore Point settings"
-    }
-    catch {
-        return "Failed: $($_.Exception.Message)"
-    }
-}
-
-function Get-GuiLatestLog {
-    try {
-        $LogDir = Join-Path $env:ProgramData "Slxde Gaming Optimizer\Logs"
-
-        if (!(Test-Path $LogDir)) {
-            return "No log folder found yet."
-        }
-
-        $Latest = Get-ChildItem -Path $LogDir -Filter *.log -ErrorAction SilentlyContinue |
-            Sort-Object LastWriteTime -Descending |
-            Select-Object -First 1
-
-        if (!$Latest) {
-            return "No log files found yet."
-        }
-
-        return (Get-Content $Latest.FullName -Tail 60 | Out-String)
     }
     catch {
         return "Failed: $($_.Exception.Message)"
@@ -403,16 +468,12 @@ Only do this manually if you understand the risk and have a restore point.
 
 function Set-GuiInputResponsiveness {
     try {
-        # Safe input-related responsiveness values.
-        New-Item -Path "HKCU:\Control Panel\Mouse" -Force | Out-Null
-
-        Set-ItemProperty -Path "HKCU:\Control Panel\Mouse" -Name "MouseHoverTime" -Value "10" -ErrorAction SilentlyContinue
-        Set-ItemProperty -Path "HKCU:\Control Panel\Mouse" -Name "MouseSpeed" -Value "0" -ErrorAction SilentlyContinue
-        Set-ItemProperty -Path "HKCU:\Control Panel\Mouse" -Name "MouseThreshold1" -Value "0" -ErrorAction SilentlyContinue
-        Set-ItemProperty -Path "HKCU:\Control Panel\Mouse" -Name "MouseThreshold2" -Value "0" -ErrorAction SilentlyContinue
-
-        Write-Log "GUI input responsiveness tweaks applied"
-        return "Success - input responsiveness tweaks applied. Sign out/restart recommended."
+        # Shortens the hover delay only. Pointer speed and acceleration are left to
+        # their own controls so each restore can return its exact previous value.
+        Save-OrbitSettingBackup -Name 'input-responsiveness' -Values @('HKCU:\Control Panel\Mouse|MouseHoverTime')
+        Set-OrbitRegString 'HKCU:\Control Panel\Mouse' 'MouseHoverTime' '10'
+        Write-Log "GUI input responsiveness (hover time) applied"
+        return "Success - hover delay shortened. Pointer speed and acceleration were not changed. Sign out/restart recommended."
     }
     catch {
         Write-Log "GUI input responsiveness failed: $($_.Exception.Message)" "ERROR"
@@ -420,115 +481,195 @@ function Set-GuiInputResponsiveness {
     }
 }
 
-
-function Enable-GuiOptimizerScripts {
+function Restore-GuiInputResponsiveness {
+    param([switch]$OnlyIfBackedUp)
     try {
-        $Root = Split-Path -Parent $PSScriptRoot
-
-        Get-ChildItem -Path $Root -Filter *.ps1 -Recurse -ErrorAction SilentlyContinue |
-            ForEach-Object {
-                try { Unblock-File -Path $_.FullName -ErrorAction SilentlyContinue } catch {}
-            }
-
-        try {
-            Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned -Force -ErrorAction SilentlyContinue
+        return Invoke-OrbitSettingRestore -Name 'input-responsiveness' -Label 'hover delay' -OnlyIfBackedUp:$OnlyIfBackedUp -Fallback {
+            Set-OrbitRegString 'HKCU:\Control Panel\Mouse' 'MouseHoverTime' '400'
         }
-        catch {}
-
-        Write-Log "GUI optimiser scripts unblocked / CurrentUser RemoteSigned attempted"
-        return "Success - optimiser scripts allowed/unblocked"
     }
-    catch {
-        Write-Log "GUI allow scripts failed: $($_.Exception.Message)" "ERROR"
-        return "Failed: $($_.Exception.Message)"
-    }
+    catch { return "Failed: $($_.Exception.Message)" }
 }
+
 
 function Restore-GuiWindowsDefaults {
     if (!(Assert-Admin)) { return "Failed - run the app as Administrator" }
 
-    try {
-        Write-Log "GUI restoring Windows defaults"
+    # Undo only what Orbit Tune recorded changing, using the exact saved values.
+    # Settings Orbit has no backup for are left exactly as they are, and any step
+    # that fails is reported instead of being silently ignored.
+    Write-Log "GUI restoring Orbit-changed settings"
+    $restored = New-Object System.Collections.Generic.List[string]
+    $failed = New-Object System.Collections.Generic.List[string]
 
-        # Power plan
-        Set-BalancedPowerPlan | Out-Null
-
-        # Game defaults
-        try { Restore-GameMode | Out-Null } catch {}
-        try { Restore-GameDVR | Out-Null } catch {}
-        try { Restore-HAGS | Out-Null } catch {}
-        try { Restore-WindowedOptimizations | Out-Null } catch {}
-        try { Restore-MouseAcceleration | Out-Null } catch {}
-
-        # Windows visual effects / Explorer defaults that the optimizer commonly touches.
+    function Invoke-OrbitRestoreStep {
+        param([string]$Label, [scriptblock]$Step)
         try {
-            Remove-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\VisualEffects" -Name "VisualFXSetting" -ErrorAction SilentlyContinue
-            Remove-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" -Name "IconsOnly" -ErrorAction SilentlyContinue
-            Remove-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" -Name "ListviewShadow" -ErrorAction SilentlyContinue
-            Remove-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" -Name "TaskbarAnimations" -ErrorAction SilentlyContinue
-            Remove-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" -Name "TaskbarBadges" -ErrorAction SilentlyContinue
-            Remove-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" -Name "ShowTaskViewButton" -ErrorAction SilentlyContinue
-            Remove-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" -Name "ListviewAlphaSelect" -ErrorAction SilentlyContinue
-            Remove-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" -Name "DisablePreviewDesktop" -ErrorAction SilentlyContinue
-            Remove-ItemProperty -Path "HKCU:\Control Panel\Desktop" -Name "DragFullWindows" -ErrorAction SilentlyContinue
-            Remove-ItemProperty -Path "HKCU:\Control Panel\Desktop" -Name "FontSmoothingType" -ErrorAction SilentlyContinue
-            Remove-ItemProperty -Path "HKCU:\Control Panel\Desktop" -Name "FontSmoothingGamma" -ErrorAction SilentlyContinue
-            Remove-ItemProperty -Path "HKCU:\Control Panel\Desktop" -Name "FontSmoothingOrientation" -ErrorAction SilentlyContinue
-            Remove-ItemProperty -Path "HKCU:\Control Panel\Desktop\WindowMetrics" -Name "MinAnimate" -ErrorAction SilentlyContinue
-            Remove-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\DWM" -Name "EnableAeroPeek" -ErrorAction SilentlyContinue
-            Remove-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\DWM" -Name "AlwaysHibernateThumbnails" -ErrorAction SilentlyContinue
-        } catch {}
-
-        # Background apps / location are returned to Windows-managed/default where possible.
-        try {
-            Remove-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\BackgroundAccessApplications" -Name "GlobalUserDisabled" -ErrorAction SilentlyContinue
-        } catch {}
-
-        try {
-            Set-ItemProperty -Path "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\location" -Name "Value" -Value "Allow" -ErrorAction SilentlyContinue
-        } catch {}
-
-        # USB selective suspend back on for Balanced where supported.
-        try {
-            cmd /c "powercfg -setacvalueindex SCHEME_BALANCED SUB_USB USBSELECTIVE 1 >nul 2>nul"
-            cmd /c "powercfg -setdcvalueindex SCHEME_BALANCED SUB_USB USBSELECTIVE 1 >nul 2>nul"
-            powercfg /setactive SCHEME_BALANCED | Out-Null
-        } catch {}
-
-        Write-Log "GUI Windows defaults restored"
-        return "Success - Windows defaults restored. Restart recommended."
+            $result = [string](& $Step | Select-Object -Last 1)
+            if ($result -match '^(Failed|ERROR)') { $failed.Add("$Label ($result)") }
+            elseif ($result -and $result -notmatch '^Skipped') { $restored.Add($Label) }
+        }
+        catch { $failed.Add("$Label ($($_.Exception.Message))") }
     }
-    catch {
-        Write-Log "GUI restore Windows defaults failed: $($_.Exception.Message)" "ERROR"
-        return "Failed: $($_.Exception.Message)"
+
+    # Power plan: return to the plan that was active before Orbit changed it.
+    $powerBackup = Join-Path $env:ProgramData 'Orbit Tune\Backups\power-plan-before-orbit.txt'
+    if (Test-Path -LiteralPath $powerBackup) {
+        Invoke-OrbitRestoreStep 'Power plan' { $r = Restore-GuiPowerPlanSelection; if ($r -like 'Previous power plan restored*') { 'Success' } else { $r } }
     }
+
+    Invoke-OrbitRestoreStep 'Game Mode' { Restore-GameModeDefault -OnlyIfBackedUp }
+    Invoke-OrbitRestoreStep 'Game DVR' { Restore-GameDVRDefault -OnlyIfBackedUp }
+    Invoke-OrbitRestoreStep 'Hardware-accelerated GPU scheduling' { Restore-HAGSDefault -OnlyIfBackedUp }
+    Invoke-OrbitRestoreStep 'Mouse acceleration' { Restore-MouseAccelerationDefault -OnlyIfBackedUp }
+    Invoke-OrbitRestoreStep 'Hover delay' { Restore-GuiInputResponsiveness -OnlyIfBackedUp }
+    if (Test-Path -LiteralPath (Get-OrbitWindowedOptimizationsBackupPath)) {
+        Invoke-OrbitRestoreStep 'Windowed optimisations' { Restore-WindowedOptimizationsDefault }
+    }
+    if (Test-Path -LiteralPath (Get-OrbitUsbPowerBackupPath)) {
+        Invoke-OrbitRestoreStep 'USB power saving' { Restore-USBPowerSaving }
+    }
+    if (Test-Path -LiteralPath (Get-OrbitFastStartupBackupPath)) {
+        Invoke-OrbitRestoreStep 'Fast Startup' { Restore-GuiFastStartup }
+    }
+    if (Test-Path -LiteralPath (Get-OrbitPowerThrottlingBackupPath)) {
+        Invoke-OrbitRestoreStep 'CPU power throttling' { Restore-GuiPowerThrottling }
+    }
+    Invoke-OrbitRestoreStep 'Windows Update driver delivery' { Restore-GuiDriverUpdates -OnlyIfBackedUp }
+    Invoke-OrbitRestoreStep 'Windows Update restart policy' { Restore-GuiAutoRestart -OnlyIfBackedUp }
+    if (Test-Path -LiteralPath (Get-OrbitDiagTrackBackupPath)) {
+        Invoke-OrbitRestoreStep 'DiagTrack' { Restore-GuiDiagTrack }
+    }
+
+    # Appearance values Orbit individually backed up. Font rendering is never
+    # reset here; ClearType and smoothing belong to the user.
+    $appearance = [ordered]@{
+        'transparency'        = { Restore-GuiTransparencyEffects }
+        'taskbar-animations'  = { Restore-GuiTaskbarAnimations }
+        'minimise-animations' = { Restore-GuiMinimiseAnimations }
+        'aero-peek'           = { Restore-GuiAeroPeek }
+    }
+    foreach ($appearanceName in $appearance.Keys) {
+        if (Test-Path -LiteralPath (Get-OrbitAppearanceSettingBackupPath $appearanceName)) {
+            Invoke-OrbitRestoreStep "Appearance: $appearanceName" $appearance[$appearanceName]
+        }
+    }
+    # Exact backups made by Orbit Tune builds up to v0.23.3.26.
+    if (Test-Path -LiteralPath (Get-OrbitAppearanceBackupPath)) {
+        Invoke-OrbitRestoreStep 'Legacy visual effects' { Restore-GuiLeanVisualEffects }
+    }
+
+    if (Test-Path -LiteralPath (Get-OrbitBackgroundAppsBackupPath)) {
+        Invoke-OrbitRestoreStep 'Background app permissions' { Restore-GuiBackgroundApps }
+    }
+
+    # Location access is deliberately not touched: current builds never change it,
+    # and forcing it to "Allow" would override the user's own privacy choice.
+
+    Write-Log "GUI restore finished: $($restored.Count) restored, $($failed.Count) failed"
+    if ($failed.Count -gt 0) {
+        return "Failed - $($failed.Count) setting(s) could not be restored: $($failed -join '; '). $($restored.Count) other setting(s) were restored."
+    }
+    if ($restored.Count -eq 0) {
+        return "Success - there were no Orbit-changed Windows settings with saved backups to restore."
+    }
+    return "Success - restored $($restored.Count) Orbit-changed setting(s) to their previous values: $($restored -join ', '). Restart recommended."
 }
 
+
+function Get-GuiPreferredPciGpu {
+    $Candidates = @(Get-CimInstance Win32_VideoController |
+        Where-Object {
+            $_.PNPDeviceID -like "PCI\*" -and
+            $_.Name -notmatch "Microsoft Basic|Remote|Parsec|Virtual"
+        })
+
+    return $Candidates |
+        Sort-Object -Property @{
+            Expression = { if ($_.Name -match 'NVIDIA|GeForce|Radeon RX|Intel.*Arc') { 0 } else { 1 } }
+        }, @{
+            Expression = { [uint64]($_.AdapterRAM) }
+            Descending = $true
+        } |
+        Select-Object -First 1
+}
 
 function Enable-GuiGpuMsiMode {
     if (!(Assert-Admin)) { return "Failed - run the app as Administrator" }
 
     try {
-        $Gpu = Get-CimInstance Win32_VideoController |
-            Where-Object {
-                $_.PNPDeviceID -like "PCI\*" -and
-                $_.Name -notmatch "Microsoft Basic|Remote|Parsec|Virtual"
-            } |
-            Select-Object -First 1
+        $Gpu = Get-GuiPreferredPciGpu
 
         if (!$Gpu) {
             return "Failed - no PCI GPU found"
         }
 
         $RegPath = "HKLM:\SYSTEM\CurrentControlSet\Enum\$($Gpu.PNPDeviceID)\Device Parameters\Interrupt Management\MessageSignaledInterruptProperties"
+        $AffinityPath = "HKLM:\SYSTEM\CurrentControlSet\Enum\$($Gpu.PNPDeviceID)\Device Parameters\Interrupt Management\Affinity Policy"
+        $BackupDir = Join-Path $env:ProgramData "Orbit Tune\Backups"
+        $BackupPath = Join-Path $BackupDir "gpu-msi-mode.json"
+        New-Item -ItemType Directory -Path $BackupDir -Force | Out-Null
 
-        New-Item -Path $RegPath -Force | Out-Null
+        # Older builds may have selected an integrated GPU first. Restore that device
+        # before creating a new backup for the preferred discrete GPU.
+        if (Test-Path -LiteralPath $BackupPath) {
+            $ExistingState = Get-Content -LiteralPath $BackupPath -Raw | ConvertFrom-Json
+            if ([string]$ExistingState.PnpDeviceId -ne [string]$Gpu.PNPDeviceID) {
+                $OldRegPath = "HKLM:\SYSTEM\CurrentControlSet\Enum\$($ExistingState.PnpDeviceId)\Device Parameters\Interrupt Management\MessageSignaledInterruptProperties"
+                $OldAffinityPath = "HKLM:\SYSTEM\CurrentControlSet\Enum\$($ExistingState.PnpDeviceId)\Device Parameters\Interrupt Management\Affinity Policy"
+                Confirm-OrbitRegKey -Path $OldRegPath
+                if ($ExistingState.MsiExisted) { New-ItemProperty -Path $OldRegPath -Name "MSISupported" -Value ([int]$ExistingState.MsiValue) -PropertyType DWord -Force | Out-Null }
+                else { Remove-ItemProperty -Path $OldRegPath -Name "MSISupported" -ErrorAction SilentlyContinue }
+                if ($ExistingState.LimitExisted) { New-ItemProperty -Path $OldRegPath -Name "MessageNumberLimit" -Value ([int]$ExistingState.LimitValue) -PropertyType DWord -Force | Out-Null }
+                else { Remove-ItemProperty -Path $OldRegPath -Name "MessageNumberLimit" -ErrorAction SilentlyContinue }
+                if ($ExistingState.PSObject.Properties.Name -contains 'PriorityExisted') {
+                    Confirm-OrbitRegKey -Path $OldAffinityPath
+                    if ($ExistingState.PriorityExisted) { New-ItemProperty -Path $OldAffinityPath -Name "DevicePriority" -Value ([int]$ExistingState.PriorityValue) -PropertyType DWord -Force | Out-Null }
+                    else { Remove-ItemProperty -Path $OldAffinityPath -Name "DevicePriority" -ErrorAction SilentlyContinue }
+                }
+                Remove-Item -LiteralPath $BackupPath -Force
+            }
+        }
+
+        if (!(Test-Path -LiteralPath $BackupPath)) {
+            $Key = Get-Item -Path $RegPath -ErrorAction SilentlyContinue
+            $Names = if ($Key) { @($Key.GetValueNames()) } else { @() }
+            $AffinityKey = Get-Item -Path $AffinityPath -ErrorAction SilentlyContinue
+            $AffinityNames = if ($AffinityKey) { @($AffinityKey.GetValueNames()) } else { @() }
+            [pscustomobject]@{
+                PnpDeviceId = [string]$Gpu.PNPDeviceID
+                MsiExisted = $Names -contains 'MSISupported'
+                MsiValue = if ($Names -contains 'MSISupported') { $Key.GetValue('MSISupported') } else { $null }
+                LimitExisted = $Names -contains 'MessageNumberLimit'
+                LimitValue = if ($Names -contains 'MessageNumberLimit') { $Key.GetValue('MessageNumberLimit') } else { $null }
+                PriorityExisted = $AffinityNames -contains 'DevicePriority'
+                PriorityValue = if ($AffinityNames -contains 'DevicePriority') { $AffinityKey.GetValue('DevicePriority') } else { $null }
+            } | ConvertTo-Json | Set-Content -LiteralPath $BackupPath -Encoding UTF8
+        }
+        else {
+            # Migrate backups made by older Orbit builds before changing interrupt priority.
+            $State = Get-Content -LiteralPath $BackupPath -Raw | ConvertFrom-Json
+            if ($State.PSObject.Properties.Name -notcontains 'PriorityExisted') {
+                $AffinityKey = Get-Item -Path $AffinityPath -ErrorAction SilentlyContinue
+                $AffinityNames = if ($AffinityKey) { @($AffinityKey.GetValueNames()) } else { @() }
+                $State | Add-Member -NotePropertyName PriorityExisted -NotePropertyValue ($AffinityNames -contains 'DevicePriority')
+                $State | Add-Member -NotePropertyName PriorityValue -NotePropertyValue $(if ($AffinityNames -contains 'DevicePriority') { $AffinityKey.GetValue('DevicePriority') } else { $null })
+                $State | ConvertTo-Json | Set-Content -LiteralPath $BackupPath -Encoding UTF8
+            }
+
+            # Undo the old Orbit build's forced one-message cap before applying the corrected profile.
+            if ($State.LimitExisted) { New-ItemProperty -Path $RegPath -Name "MessageNumberLimit" -Value ([int]$State.LimitValue) -PropertyType DWord -Force | Out-Null }
+            else { Remove-ItemProperty -Path $RegPath -Name "MessageNumberLimit" -ErrorAction SilentlyContinue }
+        }
+
+        Confirm-OrbitRegKey -Path $RegPath
+        Confirm-OrbitRegKey -Path $AffinityPath
 
         New-ItemProperty -Path $RegPath -Name "MSISupported" -PropertyType DWord -Value 1 -Force | Out-Null
-        New-ItemProperty -Path $RegPath -Name "MessageNumberLimit" -PropertyType DWord -Value 1 -Force | Out-Null
+        New-ItemProperty -Path $AffinityPath -Name "DevicePriority" -PropertyType DWord -Value 3 -Force | Out-Null
 
-        Write-Log "GUI enabled MSI mode for GPU: $($Gpu.Name)"
-        return "Success - MSI mode enabled for $($Gpu.Name). Restart required."
+        Write-Log "GUI enabled MSI mode and High interrupt priority for GPU: $($Gpu.Name)"
+        return "Success - MSI mode and High interrupt priority enabled for $($Gpu.Name). Restart required."
     }
     catch {
         Write-Log "GUI GPU MSI mode failed: $($_.Exception.Message)" "ERROR"
@@ -536,24 +677,49 @@ function Enable-GuiGpuMsiMode {
     }
 }
 
+function Restore-GuiGpuMsiMode {
+    if (!(Assert-Admin)) { return "Failed - run the app as Administrator" }
+    try {
+        $BackupPath = Join-Path $env:ProgramData "Orbit Tune\Backups\gpu-msi-mode.json"
+        if (!(Test-Path -LiteralPath $BackupPath)) { return "Failed - no Orbit Tune MSI Mode backup was found." }
+        $State = Get-Content -LiteralPath $BackupPath -Raw | ConvertFrom-Json
+        $RegPath = "HKLM:\SYSTEM\CurrentControlSet\Enum\$($State.PnpDeviceId)\Device Parameters\Interrupt Management\MessageSignaledInterruptProperties"
+        $AffinityPath = "HKLM:\SYSTEM\CurrentControlSet\Enum\$($State.PnpDeviceId)\Device Parameters\Interrupt Management\Affinity Policy"
+        if (!(Test-Path -LiteralPath $RegPath)) { New-Item -Path $RegPath -Force | Out-Null }
+        if (!(Test-Path -LiteralPath $AffinityPath)) { New-Item -Path $AffinityPath -Force | Out-Null }
+        if ($State.MsiExisted) { New-ItemProperty -Path $RegPath -Name "MSISupported" -Value ([int]$State.MsiValue) -PropertyType DWord -Force | Out-Null }
+        else { Remove-ItemProperty -Path $RegPath -Name "MSISupported" -ErrorAction SilentlyContinue }
+        if ($State.LimitExisted) { New-ItemProperty -Path $RegPath -Name "MessageNumberLimit" -Value ([int]$State.LimitValue) -PropertyType DWord -Force | Out-Null }
+        else { Remove-ItemProperty -Path $RegPath -Name "MessageNumberLimit" -ErrorAction SilentlyContinue }
+        if ($State.PSObject.Properties.Name -contains 'PriorityExisted') {
+            if ($State.PriorityExisted) { New-ItemProperty -Path $AffinityPath -Name "DevicePriority" -Value ([int]$State.PriorityValue) -PropertyType DWord -Force | Out-Null }
+            else { Remove-ItemProperty -Path $AffinityPath -Name "DevicePriority" -ErrorAction SilentlyContinue }
+        }
+        Remove-Item -LiteralPath $BackupPath -Force
+        Write-Log "GUI restored the saved GPU MSI mode and interrupt-priority values"
+        return "Success - the previous GPU interrupt settings and priority were restored. Restart required."
+    }
+    catch { return "Failed: $($_.Exception.Message)" }
+}
+
 function Get-GuiGpuMsiStatus {
     try {
-        $Gpu = Get-CimInstance Win32_VideoController |
-            Where-Object {
-                $_.PNPDeviceID -like "PCI\*" -and
-                $_.Name -notmatch "Microsoft Basic|Remote|Parsec|Virtual"
-            } |
-            Select-Object -First 1
+        $Gpu = Get-GuiPreferredPciGpu
 
         if (!$Gpu) {
             return "No PCI GPU found."
         }
 
         $RegPath = "HKLM:\SYSTEM\CurrentControlSet\Enum\$($Gpu.PNPDeviceID)\Device Parameters\Interrupt Management\MessageSignaledInterruptProperties"
+        $AffinityPath = "HKLM:\SYSTEM\CurrentControlSet\Enum\$($Gpu.PNPDeviceID)\Device Parameters\Interrupt Management\Affinity Policy"
         $Value = (Get-ItemProperty -Path $RegPath -Name "MSISupported" -ErrorAction SilentlyContinue).MSISupported
+        $Priority = (Get-ItemProperty -Path $AffinityPath -Name "DevicePriority" -ErrorAction SilentlyContinue).DevicePriority
 
+        if ($Value -eq 1 -and $Priority -eq 3) {
+            return "MSI mode and High interrupt priority appear enabled for $($Gpu.Name)."
+        }
         if ($Value -eq 1) {
-            return "MSI mode appears enabled for $($Gpu.Name)."
+            return "MSI mode is enabled for $($Gpu.Name), but interrupt priority is not set to High."
         }
 
         return "MSI mode does not appear enabled for $($Gpu.Name)."
@@ -696,13 +862,8 @@ public class SlxdeDisplay {
 
 function Enable-GuiRightClickEndTask {
     try {
-        if (Get-Command Enable-RightClickEndTask -ErrorAction SilentlyContinue) {
-            return Enable-RightClickEndTask
-        }
-
-        New-Item -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\TaskbarDeveloperSettings" -Force | Out-Null
-        New-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\TaskbarDeveloperSettings" -Name "TaskbarEndTask" -PropertyType DWord -Value 1 -Force | Out-Null
-
+        Save-OrbitSettingBackup -Name 'end-task' -Values @('HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\TaskbarDeveloperSettings|TaskbarEndTask')
+        Set-OrbitRegDword 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\TaskbarDeveloperSettings' 'TaskbarEndTask' 1
         Write-Log "GUI enabled right-click End Task"
         return "Success - right-click End Task enabled. Restart Explorer or restart PC if it does not appear."
     }
@@ -712,15 +873,20 @@ function Enable-GuiRightClickEndTask {
     }
 }
 
+function Restore-GuiRightClickEndTask {
+    param([switch]$OnlyIfBackedUp)
+    try {
+        return Invoke-OrbitSettingRestore -Name 'end-task' -Label 'right-click End Task' -OnlyIfBackedUp:$OnlyIfBackedUp -Fallback {
+            Remove-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\TaskbarDeveloperSettings" -Name "TaskbarEndTask" -ErrorAction SilentlyContinue
+        }
+    }
+    catch { return "Failed: $($_.Exception.Message)" }
+}
+
 function Set-GuiExplorerThisPC {
     try {
-        if (Get-Command Set-ExplorerThisPC -ErrorAction SilentlyContinue) {
-            return Set-ExplorerThisPC
-        }
-
-        New-Item -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" -Force | Out-Null
-        New-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" -Name "LaunchTo" -PropertyType DWord -Value 1 -Force | Out-Null
-
+        Save-OrbitSettingBackup -Name 'explorer-launch' -Values @('HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced|LaunchTo')
+        Set-OrbitRegDword 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced' 'LaunchTo' 1
         Write-Log "GUI set Explorer to This PC"
         return "Success - File Explorer now opens to This PC"
     }
@@ -730,32 +896,43 @@ function Set-GuiExplorerThisPC {
     }
 }
 
+function Restore-GuiExplorerHome {
+    param([switch]$OnlyIfBackedUp)
+    try {
+        return Invoke-OrbitSettingRestore -Name 'explorer-launch' -Label 'Explorer start page' -OnlyIfBackedUp:$OnlyIfBackedUp -Fallback {
+            Remove-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" -Name "LaunchTo" -ErrorAction SilentlyContinue
+        }
+    }
+    catch { return "Failed: $($_.Exception.Message)" }
+}
+
 function Set-GuiFastMenuDelay {
     try {
-        New-Item -Path "HKCU:\Control Panel\Desktop" -Force | Out-Null
-        New-ItemProperty -Path "HKCU:\Control Panel\Desktop" -Name "MenuShowDelay" -PropertyType String -Value "50" -Force | Out-Null
-
-        New-Item -Path "HKCU:\Control Panel\Mouse" -Force | Out-Null
-        New-ItemProperty -Path "HKCU:\Control Panel\Mouse" -Name "MouseHoverTime" -PropertyType String -Value "10" -Force | Out-Null
-
-        Write-Log "GUI reduced menu/hover delay"
-        return "Success - menu and hover delay reduced. Sign out/restart recommended."
+        Save-OrbitSettingBackup -Name 'menu-delay' -Values @('HKCU:\Control Panel\Desktop|MenuShowDelay')
+        Set-OrbitRegString 'HKCU:\Control Panel\Desktop' 'MenuShowDelay' '50'
+        Write-Log "GUI reduced menu delay"
+        return "Success - menu delay reduced. Sign out/restart recommended."
     }
     catch {
-        Write-Log "GUI menu/hover delay failed: $($_.Exception.Message)" "ERROR"
+        Write-Log "GUI menu delay failed: $($_.Exception.Message)" "ERROR"
         return "Failed: $($_.Exception.Message)"
     }
 }
 
+function Restore-GuiMenuDelay {
+    param([switch]$OnlyIfBackedUp)
+    try {
+        return Invoke-OrbitSettingRestore -Name 'menu-delay' -Label 'menu delay' -OnlyIfBackedUp:$OnlyIfBackedUp -Fallback {
+            Set-OrbitRegString 'HKCU:\Control Panel\Desktop' 'MenuShowDelay' '400'
+        }
+    }
+    catch { return "Failed: $($_.Exception.Message)" }
+}
+
 function Disable-GuiStartupAppsDelay {
     try {
-        if (Get-Command Disable-StartupAppsDelay -ErrorAction SilentlyContinue) {
-            return Disable-StartupAppsDelay
-        }
-
-        New-Item -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Serialize" -Force | Out-Null
-        New-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Serialize" -Name "StartupDelayInMSec" -PropertyType DWord -Value 0 -Force | Out-Null
-
+        Save-OrbitSettingBackup -Name 'startup-delay' -Values @('HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Serialize|StartupDelayInMSec')
+        Set-OrbitRegDword 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Serialize' 'StartupDelayInMSec' 0
         Write-Log "GUI disabled startup apps delay"
         return "Success - startup apps delay disabled"
     }
@@ -763,6 +940,16 @@ function Disable-GuiStartupAppsDelay {
         Write-Log "GUI startup delay failed: $($_.Exception.Message)" "ERROR"
         return "Failed: $($_.Exception.Message)"
     }
+}
+
+function Restore-GuiStartupAppsDelay {
+    param([switch]$OnlyIfBackedUp)
+    try {
+        return Invoke-OrbitSettingRestore -Name 'startup-delay' -Label 'startup app delay' -OnlyIfBackedUp:$OnlyIfBackedUp -Fallback {
+            Remove-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Serialize" -Name "StartupDelayInMSec" -ErrorAction SilentlyContinue
+        }
+    }
+    catch { return "Failed: $($_.Exception.Message)" }
 }
 
 function Open-GuiStartupAppsSettings {
@@ -791,22 +978,22 @@ function Restart-GuiExplorer {
 
 function Get-GuiGpuMsiStatusShort {
     try {
-        $Gpu = Get-CimInstance Win32_VideoController |
-            Where-Object {
-                $_.PNPDeviceID -like "PCI\*" -and
-                $_.Name -notmatch "Microsoft Basic|Remote|Parsec|Virtual"
-            } |
-            Select-Object -First 1
+        $Gpu = Get-GuiPreferredPciGpu
 
         if (!$Gpu) {
             return "Unknown - no PCI GPU found"
         }
 
         $RegPath = "HKLM:\SYSTEM\CurrentControlSet\Enum\$($Gpu.PNPDeviceID)\Device Parameters\Interrupt Management\MessageSignaledInterruptProperties"
+        $AffinityPath = "HKLM:\SYSTEM\CurrentControlSet\Enum\$($Gpu.PNPDeviceID)\Device Parameters\Interrupt Management\Affinity Policy"
         $Value = (Get-ItemProperty -Path $RegPath -Name "MSISupported" -ErrorAction SilentlyContinue).MSISupported
+        $Priority = (Get-ItemProperty -Path $AffinityPath -Name "DevicePriority" -ErrorAction SilentlyContinue).DevicePriority
 
+        if ($Value -eq 1 -and $Priority -eq 3) {
+            return "Enabled + High priority - $($Gpu.Name)"
+        }
         if ($Value -eq 1) {
-            return "Enabled - $($Gpu.Name)"
+            return "Enabled - priority default - $($Gpu.Name)"
         }
 
         return "Not Enabled - $($Gpu.Name)"
@@ -833,7 +1020,7 @@ function Get-SlxdeNvidiaProfileInspectorSource {
         }
     }
 
-    throw "The NVIDIA profile component is missing. Re-extract the complete SLXDE OPTI package and try again."
+    throw "The NVIDIA profile component is missing. Re-extract the complete Orbit Tune package and try again."
 }
 
 function Initialize-SlxdeNvidiaProfileInspector {
@@ -843,10 +1030,10 @@ function Initialize-SlxdeNvidiaProfileInspector {
     $ActualHash = (Get-FileHash -LiteralPath $SourceExe -Algorithm SHA256).Hash.ToLowerInvariant()
 
     if ($ActualHash -ne $ExpectedHash) {
-        throw "The NVIDIA profile component failed its integrity check. Re-download the official SLXDE OPTI package."
+        throw "The NVIDIA profile component failed its integrity check. Re-download the official Orbit Tune package."
     }
 
-    $WorkDir = Join-Path $env:ProgramData "SLXDE OPTI\NvidiaProfileInspector\3.0.2.1"
+    $WorkDir = Join-Path $env:ProgramData "Orbit Tune\NvidiaProfileInspector\3.0.2.1"
     New-Item -ItemType Directory -Path $WorkDir -Force | Out-Null
 
     foreach ($Name in @(
@@ -924,9 +1111,7 @@ function Test-SlxdeNvidiaCompetitiveProfile {
         @{ Id = "13510289"; Value = "20" },
         @{ Id = "1675263"; Value = "1" },
         @{ Id = "11306135"; Value = "4294967295" },
-        @{ Id = "8102046"; Value = "1" },
         @{ Id = "277041154"; Value = "0" },
-        @{ Id = "11041231"; Value = "138504007" },
         @{ Id = "15151633"; Value = "1" },
         @{ Id = "3066610"; Value = "1" }
     )
@@ -956,103 +1141,455 @@ function Test-SlxdeNvidiaCompetitiveProfile {
 
 function Apply-GuiNvidiaControlPanelOptimisation {
     try {
-        $Gpu = Get-CimInstance Win32_VideoController |
-            Where-Object { $_.Name -match "NVIDIA|GeForce|RTX|GTX" } |
-            Select-Object -First 1
-
-        if (!$Gpu) {
-            return "No NVIDIA GPU was detected. The NVIDIA Control Panel optimisation was not applied."
-        }
-
-        $WorkDir = Initialize-SlxdeNvidiaProfileInspector
-        $BackupDir = Join-Path $env:ProgramData "SLXDE OPTI\Backups\Nvidia"
-        New-Item -ItemType Directory -Path $BackupDir -Force | Out-Null
-
-        $Stamp = Get-Date -Format "yyyyMMdd-HHmmss"
-        $BackupPath = Join-Path $BackupDir "NvidiaProfile-Before-SLXDE-$Stamp.nip"
-        Export-SlxdeNvidiaProfileSnapshot -WorkDir $WorkDir -Destination $BackupPath
-
-        $ProfilePath = Join-Path $WorkDir "SlxdeCompetitiveProfile.nip"
-        $QuotedProfile = '"' + $ProfilePath + '"'
-        Invoke-SlxdeNvidiaProfileInspector -WorkDir $WorkDir -Arguments "-silentImport -mergeImport $QuotedProfile"
-
-        $VerifyPath = Join-Path $BackupDir "NvidiaProfile-Verify-$Stamp.nip"
-        Export-SlxdeNvidiaProfileSnapshot -WorkDir $WorkDir -Destination $VerifyPath
-
-        if (!(Test-SlxdeNvidiaCompetitiveProfile -SnapshotPath $VerifyPath)) {
-            $ResetPath = Join-Path $WorkDir "ResetBaseProfile.nip"
-            Invoke-SlxdeNvidiaProfileInspector -WorkDir $WorkDir -Arguments ('-silentImport -replaceImport "' + $ResetPath + '"')
-            Invoke-SlxdeNvidiaProfileInspector -WorkDir $WorkDir -Arguments ('-silentImport -replaceImport "' + $BackupPath + '"')
-            Remove-Item -LiteralPath $VerifyPath -Force -ErrorAction SilentlyContinue
-            throw "Verification failed, so the previous NVIDIA profile was restored automatically."
-        }
-
-        Remove-Item -LiteralPath $VerifyPath -Force -ErrorAction SilentlyContinue
-        Set-Content -LiteralPath (Join-Path $BackupDir "latest-backup.txt") -Value $BackupPath -Encoding UTF8
-
-        Write-Log "Applied and verified SLXDE NVIDIA competitive profile for $($Gpu.Name). Backup: $BackupPath"
-
-        return @"
-SLXDE NVIDIA Control Panel optimisation applied and verified.
-
-Detected GPU:
-$($Gpu.Name)
-
-Applied profile:
-- Power management: Prefer maximum performance
-- Preferred refresh rate: Highest available
-- Texture filtering: High performance
-- Shader cache: On
-- Shader cache size: Unlimited
-- Maximum pre-rendered frames: 1
-- Frame-rate limiter: Off
-- Vertical sync: Off
-- Anisotropic sample optimisation: On
-- Trilinear optimisation: On
-
-Low Latency Mode was left game-controlled because NVIDIA Reflex should control latency in supported games.
-
-Your previous NVIDIA profile was backed up and can be restored from the GPU page.
-"@
+        $Json = Set-GuiNvidiaGamingProfileState -Enabled $true
+        $Result = $Json | ConvertFrom-Json
+        return [string]$Result.message
     }
     catch {
-        Write-Log "SLXDE NVIDIA profile optimisation failed: $($_.Exception.Message)" "ERROR"
         return "NVIDIA optimisation failed: $($_.Exception.Message)"
     }
 }
 
 function Restore-GuiNvidiaControlPanelProfile {
     try {
-        $Gpu = Get-CimInstance Win32_VideoController |
-            Where-Object { $_.Name -match "NVIDIA|GeForce|RTX|GTX" } |
-            Select-Object -First 1
-
-        if (!$Gpu) {
-            return "No NVIDIA GPU was detected. Nothing was restored."
-        }
-
-        $BackupDir = Join-Path $env:ProgramData "SLXDE OPTI\Backups\Nvidia"
-        $MarkerPath = Join-Path $BackupDir "latest-backup.txt"
-        if (!(Test-Path -LiteralPath $MarkerPath)) {
-            return "No SLXDE NVIDIA profile backup was found. Apply the optimisation once before using restore."
-        }
-
-        $BackupPath = (Get-Content -LiteralPath $MarkerPath -Raw).Trim()
-        if (!(Test-Path -LiteralPath $BackupPath)) {
-            return "The saved NVIDIA profile backup no longer exists: $BackupPath"
-        }
-
-        $WorkDir = Initialize-SlxdeNvidiaProfileInspector
-        $ResetPath = Join-Path $WorkDir "ResetBaseProfile.nip"
-
-        Invoke-SlxdeNvidiaProfileInspector -WorkDir $WorkDir -Arguments ('-silentImport -replaceImport "' + $ResetPath + '"')
-        Invoke-SlxdeNvidiaProfileInspector -WorkDir $WorkDir -Arguments ('-silentImport -replaceImport "' + $BackupPath + '"')
-
-        Write-Log "Restored NVIDIA driver profile backup: $BackupPath"
-        return "Your NVIDIA Control Panel profile was restored from:`n$BackupPath"
+        $Json = Set-GuiNvidiaGamingProfileState -Enabled $false
+        $Result = $Json | ConvertFrom-Json
+        return [string]$Result.message
     }
     catch {
-        Write-Log "NVIDIA profile restore failed: $($_.Exception.Message)" "ERROR"
         return "NVIDIA profile restore failed: $($_.Exception.Message)"
+    }
+}
+
+function Get-OrbitNvidiaControlDefinitions {
+    return @(
+        [pscustomobject]@{ id='power-management'; name='Maximum performance power mode'; description='Keeps the NVIDIA GPU at higher clocks while 3D applications are running. Best used on desktops or manually per game on hot laptops.'; icon='bolt'; settingName='Power management mode'; settingId='274197361'; targetValue='1'; targetLabel='Prefer maximum performance' },
+        [pscustomobject]@{ id='refresh-rate'; name='Highest available refresh rate'; description='Makes the NVIDIA driver prefer the highest refresh rate exposed for each game.'; icon='monitor'; settingName='Preferred refresh rate'; settingId='6600001'; targetValue='1'; targetLabel='Highest available' },
+        [pscustomobject]@{ id='texture-quality'; name='High-performance texture filtering'; description="Uses NVIDIA's performance texture-filtering preset globally. Image quality can be slightly reduced."; icon='gpu'; settingName='Texture filtering - Quality'; settingId='13510289'; targetValue='20'; targetLabel='High performance' },
+        [pscustomobject]@{ id='shader-cache'; name='Enable shader cache'; description='Allows compiled shaders to be cached so supported games can avoid repeated compilation stutter.'; icon='disk'; settingName='Shader Cache'; settingId='1675263'; targetValue='1'; targetLabel='Enabled' },
+        [pscustomobject]@{ id='shader-cache-size'; name='Unlimited shader cache size'; description='Removes the NVIDIA driver cache-size cap. Use Driver Default instead if storage space is tight.'; icon='disk'; settingName='Shader disk cache maximum size'; settingId='11306135'; targetValue='4294967295'; targetLabel='Unlimited' },
+        [pscustomobject]@{ id='fps-limiter'; name='Disable NVIDIA driver FPS cap'; description='Leaves frame limiting to the game, Reflex, or a dedicated per-game limiter.'; icon='games'; settingName='Frame Rate Limiter'; settingId='277041154'; targetValue='0'; targetLabel='Disabled' },
+        [pscustomobject]@{ id='vsync'; name='Force V-Sync off'; description='Forces the global NVIDIA profile to keep V-Sync off. Leave this unmanaged if you use a G-SYNC setup that relies on driver V-Sync.'; icon='monitor'; settingName='Vertical Sync'; settingId='11041231'; targetValue='138504007'; targetLabel='Off' },
+        [pscustomobject]@{ id='anisotropic-sample'; name='Anisotropic sample optimisation'; description='Reduces some texture-filtering work for a small performance gain with a possible quality trade-off.'; icon='gpu'; settingName='Texture filtering - Anisotropic sample optimization'; settingId='15151633'; targetValue='1'; targetLabel='Enabled' },
+        [pscustomobject]@{ id='trilinear-optimisation'; name='Trilinear optimisation'; description='Allows the NVIDIA driver to use performance-oriented trilinear filtering optimisations.'; icon='gpu'; settingName='Texture filtering - Trilinear optimization'; settingId='3066610'; targetValue='1'; targetLabel='Enabled' }
+    )
+}
+
+function Test-OrbitNvidiaLaptop {
+    if (Get-Command Test-IsLaptop -ErrorAction SilentlyContinue) {
+        try { return [bool](Test-IsLaptop) } catch { }
+    }
+
+    try {
+        $Chassis = @(Get-CimInstance -ClassName Win32_SystemEnclosure -ErrorAction Stop).ChassisTypes
+        if (@($Chassis | Where-Object { $_ -in @(8,9,10,14,30,31,32) }).Count -gt 0) { return $true }
+    }
+    catch { }
+
+    try {
+        if (Get-CimInstance -ClassName Win32_Battery -ErrorAction SilentlyContinue) { return $true }
+    }
+    catch { }
+
+    return $false
+}
+
+function Get-OrbitNvidiaGamingProfileIds {
+    param([bool]$IsLaptop)
+
+    # Leave Low Latency Mode / max pre-rendered frames, V-Sync, DLSS, G-SYNC
+    # and ReBAR game-controlled. NVIDIA Reflex should win where supported.
+    $Ids = @(
+        'refresh-rate',
+        'texture-quality',
+        'shader-cache',
+        'shader-cache-size',
+        'fps-limiter',
+        'anisotropic-sample',
+        'trilinear-optimisation'
+    )
+    if (!$IsLaptop) {
+        $Ids = @('power-management') + $Ids
+    }
+    return $Ids
+}
+
+function Get-OrbitNvidiaGamingProfileMarkerPath {
+    return (Join-Path (Get-OrbitNvidiaManagedRoot) 'gaming-profile.json')
+}
+
+function Get-OrbitNvidiaGamingProfileAddedIds {
+    $Path = Get-OrbitNvidiaGamingProfileMarkerPath
+    if (!(Test-Path -LiteralPath $Path)) { return @() }
+    try {
+        $Data = Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json
+        return @($Data.addedIds | ForEach-Object { [string]$_ })
+    }
+    catch { return @() }
+}
+
+function Save-OrbitNvidiaGamingProfileMarker {
+    param(
+        [Parameter(Mandatory=$true)][string[]]$AddedIds,
+        [Parameter(Mandatory=$true)][bool]$IsLaptop
+    )
+    $Data = [pscustomobject]@{
+        addedIds = @($AddedIds | Select-Object -Unique)
+        device = if ($IsLaptop) { 'laptop' } else { 'desktop' }
+        savedUtc = (Get-Date).ToUniversalTime().ToString('o')
+    }
+    [System.IO.File]::WriteAllText(
+        (Get-OrbitNvidiaGamingProfileMarkerPath),
+        ($Data | ConvertTo-Json -Depth 4 -Compress),
+        [System.Text.UTF8Encoding]::new($false)
+    )
+}
+
+function Get-OrbitNvidiaManagedRoot {
+    $Root = Join-Path $env:ProgramData 'Orbit Tune\ManagedStates\Nvidia'
+    New-Item -ItemType Directory -Path $Root -Force | Out-Null
+    return $Root
+}
+
+function Get-OrbitNvidiaManagedIds {
+    $Path = Join-Path (Get-OrbitNvidiaManagedRoot) 'managed.json'
+    if (!(Test-Path -LiteralPath $Path)) { return @() }
+    try { return @((Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json) | ForEach-Object { [string]$_ }) }
+    catch { return @() }
+}
+
+function Get-OrbitNvidiaBaseSettingMap {
+    param([Parameter(Mandatory=$true)][string]$SnapshotPath)
+    $Map = @{}
+    if (!(Test-Path -LiteralPath $SnapshotPath)) { return $Map }
+    [xml]$Xml = Get-Content -LiteralPath $SnapshotPath -Raw
+    $Base = @($Xml.ArrayOfProfile.Profile) | Where-Object { [string]$_.ProfileName -eq 'Base Profile' } | Select-Object -First 1
+    if ($Base) {
+        foreach ($Setting in @($Base.Settings.ProfileSetting)) {
+            if ($null -ne $Setting -and ![string]::IsNullOrWhiteSpace([string]$Setting.SettingID)) {
+                $Map[[string]$Setting.SettingID] = [string]$Setting.SettingValue
+            }
+        }
+    }
+    return $Map
+}
+
+function New-OrbitNvidiaManagedProfile {
+    param(
+        [Parameter(Mandatory=$true)][string]$Path,
+        [Parameter(Mandatory=$true)][string[]]$ManagedIds
+    )
+    $Definitions = @(Get-OrbitNvidiaControlDefinitions | Where-Object { $ManagedIds -contains $_.id })
+    $Lines = [System.Collections.Generic.List[string]]::new()
+    [void]$Lines.Add('<?xml version="1.0" encoding="utf-8"?>')
+    [void]$Lines.Add('<ArrayOfProfile><Profile><ProfileName>Base Profile</ProfileName><Executeables /><Settings>')
+    foreach ($Definition in $Definitions) {
+        $Name = [System.Security.SecurityElement]::Escape([string]$Definition.settingName)
+        [void]$Lines.Add("<ProfileSetting><SettingNameInfo>$Name</SettingNameInfo><SettingID>$($Definition.settingId)</SettingID><SettingValue>$($Definition.targetValue)</SettingValue><ValueType>Dword</ValueType></ProfileSetting>")
+    }
+    [void]$Lines.Add('</Settings><ExecutableFindFiles /></Profile></ArrayOfProfile>')
+    [System.IO.File]::WriteAllText($Path, ($Lines -join [Environment]::NewLine), [System.Text.UTF8Encoding]::new($false))
+}
+
+function Restore-OrbitNvidiaManagedBaseline {
+    param(
+        [Parameter(Mandatory=$true)][string]$WorkDir,
+        [Parameter(Mandatory=$true)][string]$BaselinePath
+    )
+    $ResetPath = Join-Path $WorkDir 'ResetBaseProfile.nip'
+    Invoke-SlxdeNvidiaProfileInspector -WorkDir $WorkDir -Arguments ('-silentImport -replaceImport "' + $ResetPath + '"')
+    Invoke-SlxdeNvidiaProfileInspector -WorkDir $WorkDir -Arguments ('-silentImport -replaceImport "' + $BaselinePath + '"')
+}
+
+function Apply-OrbitNvidiaManagedIds {
+    param(
+        [Parameter(Mandatory=$true)][string]$WorkDir,
+        [Parameter(Mandatory=$true)][string]$BaselinePath,
+        [Parameter(Mandatory=$true)][string[]]$ManagedIds
+    )
+    Restore-OrbitNvidiaManagedBaseline -WorkDir $WorkDir -BaselinePath $BaselinePath
+    if ($ManagedIds.Count -eq 0) { return }
+    $ProfilePath = Join-Path (Get-OrbitNvidiaManagedRoot) 'managed-profile.nip'
+    New-OrbitNvidiaManagedProfile -Path $ProfilePath -ManagedIds $ManagedIds
+    Invoke-SlxdeNvidiaProfileInspector -WorkDir $WorkDir -Arguments ('-silentImport -mergeImport "' + $ProfilePath + '"')
+}
+
+function Test-OrbitNvidiaManagedState {
+    param(
+        [Parameter(Mandatory=$true)][string]$SnapshotPath,
+        [Parameter(Mandatory=$true)][string]$BaselinePath,
+        [Parameter(Mandatory=$true)][string[]]$ManagedIds
+    )
+    $Current = Get-OrbitNvidiaBaseSettingMap -SnapshotPath $SnapshotPath
+    $Baseline = Get-OrbitNvidiaBaseSettingMap -SnapshotPath $BaselinePath
+    foreach ($Definition in Get-OrbitNvidiaControlDefinitions) {
+        $SettingId = [string]$Definition.settingId
+        if ($ManagedIds -contains [string]$Definition.id) {
+            if (!$Current.ContainsKey($SettingId) -or $Current[$SettingId] -ne [string]$Definition.targetValue) { return $false }
+        }
+        elseif ($Baseline.ContainsKey($SettingId)) {
+            if (!$Current.ContainsKey($SettingId) -or $Current[$SettingId] -ne $Baseline[$SettingId]) { return $false }
+        }
+        elseif ($Current.ContainsKey($SettingId)) { return $false }
+    }
+    return $true
+}
+
+function Get-GuiNvidiaControlStateJson {
+    param([string]$Message='NVIDIA driver controls scanned.')
+    try {
+        $Gpu = Get-CimInstance Win32_VideoController | Where-Object { $_.Name -match 'NVIDIA|GeForce|RTX|GTX' } | Select-Object -First 1
+        if (!$Gpu) { return ([pscustomobject]@{ success=$false; available=$false; gpu=''; items=@(); profileEnabled=$false; isLaptop=$false; profileName=''; profileDescription=''; message='No NVIDIA GPU was detected.' } | ConvertTo-Json -Depth 6 -Compress) }
+        $WorkDir = Initialize-SlxdeNvidiaProfileInspector
+        $Root = Get-OrbitNvidiaManagedRoot
+        $Snapshot = Join-Path $Root 'current-scan.nip'
+        Export-SlxdeNvidiaProfileSnapshot -WorkDir $WorkDir -Destination $Snapshot
+        $Map = Get-OrbitNvidiaBaseSettingMap -SnapshotPath $Snapshot
+        $Managed = @(Get-OrbitNvidiaManagedIds)
+        $IsLaptop = [bool](Test-OrbitNvidiaLaptop)
+        $ProfileIds = @(Get-OrbitNvidiaGamingProfileIds -IsLaptop $IsLaptop)
+        $MissingProfileIds = @($ProfileIds | Where-Object { $Managed -notcontains $_ })
+        $ProfileEnabled = ($ProfileIds.Count -gt 0 -and $MissingProfileIds.Count -eq 0)
+        $ProfileName = if ($IsLaptop) { 'Laptop gaming profile' } else { 'Desktop gaming profile' }
+        $ProfileDescription = if ($IsLaptop) {
+            'Applies the useful NVIDIA gaming defaults without globally forcing maximum-performance clocks, helping avoid unnecessary laptop heat.'
+        }
+        else {
+            'Applies the useful NVIDIA gaming defaults including Prefer maximum performance for desktop gaming.'
+        }
+
+        $Items = foreach ($Definition in Get-OrbitNvidiaControlDefinitions) {
+            $SettingId = [string]$Definition.settingId
+            $HasValue = $Map.ContainsKey($SettingId)
+            $Value = if ($HasValue) { [string]$Map[$SettingId] } else { '' }
+            $Current = if (!$HasValue) { 'Driver default' } elseif ($Value -eq [string]$Definition.targetValue) { [string]$Definition.targetLabel } else { "Custom value ($Value)" }
+            [pscustomobject]@{
+                id=$Definition.id
+                name=$Definition.name
+                description=$Definition.description
+                icon=$Definition.icon
+                current=$Current
+                target=$Definition.targetLabel
+                managed=($Managed -contains [string]$Definition.id)
+                recommended=($ProfileIds -contains [string]$Definition.id)
+            }
+        }
+        Remove-Item -LiteralPath $Snapshot -Force -ErrorAction SilentlyContinue
+        return ([pscustomobject]@{
+            success=$true
+            available=$true
+            gpu=[string]$Gpu.Name
+            items=@($Items)
+            profileEnabled=$ProfileEnabled
+            isLaptop=$IsLaptop
+            profileName=$ProfileName
+            profileDescription=$ProfileDescription
+            message=$Message
+        } | ConvertTo-Json -Depth 6 -Compress)
+    }
+    catch {
+        return ([pscustomobject]@{ success=$false; available=$false; gpu='NVIDIA GPU'; items=@(); profileEnabled=$false; isLaptop=$false; profileName=''; profileDescription=''; message="NVIDIA driver controls unavailable: $($_.Exception.Message)" } | ConvertTo-Json -Depth 6 -Compress)
+    }
+}
+
+function Set-GuiNvidiaControlState {
+    param(
+        [Parameter(Mandatory=$true)][string]$Setting,
+        [Parameter(Mandatory=$true)][bool]$Enabled
+    )
+    $Definitions = @(Get-OrbitNvidiaControlDefinitions)
+    $Definition = $Definitions | Where-Object { $_.id -eq $Setting } | Select-Object -First 1
+    if (!$Definition) { return ([pscustomobject]@{ success=$false; available=$true; gpu='NVIDIA GPU'; items=@(); message='That NVIDIA control is not supported by this build.' } | ConvertTo-Json -Depth 6 -Compress) }
+    try {
+        $Gpu = Get-CimInstance Win32_VideoController | Where-Object { $_.Name -match 'NVIDIA|GeForce|RTX|GTX' } | Select-Object -First 1
+        if (!$Gpu) { throw 'No NVIDIA GPU was detected.' }
+        $WorkDir = Initialize-SlxdeNvidiaProfileInspector
+        $Root = Get-OrbitNvidiaManagedRoot
+        $BaselinePath = Join-Path $Root 'baseline.nip'
+        $StatePath = Join-Path $Root 'managed.json'
+        $Previous = @(Get-OrbitNvidiaManagedIds)
+
+        if (!(Test-Path -LiteralPath $BaselinePath)) {
+            if (!$Enabled) { return Get-GuiNvidiaControlStateJson -Message 'That NVIDIA setting was not managed by Orbit Tune.' }
+            $LegacyMarker = Join-Path $env:ProgramData 'Orbit Tune\Backups\Nvidia\latest-backup.txt'
+            $LegacyBackup = if (Test-Path -LiteralPath $LegacyMarker) { (Get-Content -LiteralPath $LegacyMarker -Raw).Trim() } else { '' }
+            if ($LegacyBackup -and (Test-Path -LiteralPath $LegacyBackup)) {
+                # Migrate the legacy one-click backup into the shared exact baseline, then
+                # consume the old marker so it cannot become a stale restore source later.
+                Copy-Item -LiteralPath $LegacyBackup -Destination $BaselinePath -Force
+                Remove-Item -LiteralPath $LegacyMarker -Force -ErrorAction SilentlyContinue
+            }
+            else {
+                if (Test-Path -LiteralPath $LegacyMarker) {
+                    Remove-Item -LiteralPath $LegacyMarker -Force -ErrorAction SilentlyContinue
+                }
+                Export-SlxdeNvidiaProfileSnapshot -WorkDir $WorkDir -Destination $BaselinePath
+                $BackupDir = Join-Path $env:ProgramData 'Orbit Tune\Backups\Nvidia'
+                New-Item -ItemType Directory -Path $BackupDir -Force | Out-Null
+                Copy-Item -LiteralPath $BaselinePath -Destination (Join-Path $BackupDir ("NvidiaProfile-Before-PerSetting-{0}.nip" -f (Get-Date -Format 'yyyyMMdd-HHmmss'))) -Force
+            }
+        }
+
+        $Next = @($Previous | Where-Object { $_ -ne $Setting })
+        if ($Enabled) { $Next += $Setting }
+        $Next = @($Next | Select-Object -Unique)
+        try {
+            Apply-OrbitNvidiaManagedIds -WorkDir $WorkDir -BaselinePath $BaselinePath -ManagedIds $Next
+            $VerifyPath = Join-Path $Root 'verify.nip'
+            Export-SlxdeNvidiaProfileSnapshot -WorkDir $WorkDir -Destination $VerifyPath
+            if (!(Test-OrbitNvidiaManagedState -SnapshotPath $VerifyPath -BaselinePath $BaselinePath -ManagedIds $Next)) { throw 'The NVIDIA driver did not retain the requested value.' }
+            Remove-Item -LiteralPath $VerifyPath -Force -ErrorAction SilentlyContinue
+        }
+        catch {
+            Apply-OrbitNvidiaManagedIds -WorkDir $WorkDir -BaselinePath $BaselinePath -ManagedIds $Previous
+            throw
+        }
+
+        if ($Next.Count -gt 0) {
+            [System.IO.File]::WriteAllText($StatePath, ($Next | ConvertTo-Json -Compress), [System.Text.UTF8Encoding]::new($false))
+        }
+        else {
+            Remove-Item -LiteralPath $StatePath -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath (Join-Path $Root 'managed-profile.nip') -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath (Get-OrbitNvidiaGamingProfileMarkerPath) -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $BaselinePath -Force -ErrorAction SilentlyContinue
+        }
+        $ResultMessage = if ($Enabled) { "$($Definition.name) applied and verified." } else { "$($Definition.name) restored to its saved baseline." }
+        return Get-GuiNvidiaControlStateJson -Message $ResultMessage
+    }
+    catch {
+        return ([pscustomobject]@{ success=$false; available=$true; gpu='NVIDIA GPU'; items=@(); message="NVIDIA setting failed: $($_.Exception.Message)" } | ConvertTo-Json -Depth 6 -Compress)
+    }
+}
+
+
+function Set-GuiNvidiaGamingProfileState {
+    param([Parameter(Mandatory=$true)][bool]$Enabled)
+
+    try {
+        $Gpu = Get-CimInstance Win32_VideoController |
+            Where-Object { $_.Name -match 'NVIDIA|GeForce|RTX|GTX' } |
+            Select-Object -First 1
+        if (!$Gpu) { throw 'No NVIDIA GPU was detected.' }
+
+        $WorkDir = Initialize-SlxdeNvidiaProfileInspector
+        $Root = Get-OrbitNvidiaManagedRoot
+        $BaselinePath = Join-Path $Root 'baseline.nip'
+        $StatePath = Join-Path $Root 'managed.json'
+        $Previous = @(Get-OrbitNvidiaManagedIds)
+        $IsLaptop = [bool](Test-OrbitNvidiaLaptop)
+        $ProfileIds = @(Get-OrbitNvidiaGamingProfileIds -IsLaptop $IsLaptop)
+
+        if (!(Test-Path -LiteralPath $BaselinePath)) {
+            $LegacyMarker = Join-Path $env:ProgramData 'Orbit Tune\Backups\Nvidia\latest-backup.txt'
+            $LegacyBackup = if (Test-Path -LiteralPath $LegacyMarker) {
+                (Get-Content -LiteralPath $LegacyMarker -Raw).Trim()
+            }
+            else { '' }
+
+            if (!$Enabled) {
+                # v0.23.3.48 and earlier could leave a legacy full-profile backup marker.
+                # Honour it once so an upgrade never strands the user's old restore path.
+                if ($LegacyBackup -and (Test-Path -LiteralPath $LegacyBackup)) {
+                    Restore-OrbitNvidiaManagedBaseline -WorkDir $WorkDir -BaselinePath $LegacyBackup
+                    Remove-Item -LiteralPath $LegacyMarker -Force -ErrorAction SilentlyContinue
+                    return Get-GuiNvidiaControlStateJson -Message 'Your previous NVIDIA driver profile was restored from the legacy Orbit Tune backup.'
+                }
+                if (Test-Path -LiteralPath $LegacyMarker) {
+                    Remove-Item -LiteralPath $LegacyMarker -Force -ErrorAction SilentlyContinue
+                }
+                return Get-GuiNvidiaControlStateJson -Message 'The NVIDIA gaming profile was not managed by Orbit Tune.'
+            }
+
+            if ($LegacyBackup -and (Test-Path -LiteralPath $LegacyBackup)) {
+                # Migrate the old full-profile backup into the new shared baseline, then
+                # consume the marker so future sessions capture a fresh baseline.
+                Copy-Item -LiteralPath $LegacyBackup -Destination $BaselinePath -Force
+                Remove-Item -LiteralPath $LegacyMarker -Force -ErrorAction SilentlyContinue
+            }
+            else {
+                if (Test-Path -LiteralPath $LegacyMarker) {
+                    Remove-Item -LiteralPath $LegacyMarker -Force -ErrorAction SilentlyContinue
+                }
+                Export-SlxdeNvidiaProfileSnapshot -WorkDir $WorkDir -Destination $BaselinePath
+                $BackupDir = Join-Path $env:ProgramData 'Orbit Tune\Backups\Nvidia'
+                New-Item -ItemType Directory -Path $BackupDir -Force | Out-Null
+                Copy-Item -LiteralPath $BaselinePath -Destination (
+                    Join-Path $BackupDir ("NvidiaProfile-Before-GamingProfile-{0}.nip" -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
+                ) -Force
+            }
+        }
+
+        if ($Enabled) {
+            $ExistingAdded = @(Get-OrbitNvidiaGamingProfileAddedIds)
+            $AddedNow = @($ProfileIds | Where-Object { $Previous -notcontains $_ })
+            $ProfileAdded = @($ExistingAdded + $AddedNow | Select-Object -Unique)
+            $Next = @($Previous + $ProfileIds | Select-Object -Unique)
+        }
+        else {
+            $ProfileAdded = @(Get-OrbitNvidiaGamingProfileAddedIds)
+            if ($ProfileAdded.Count -eq 0) {
+                # Compatibility fallback for a profile applied before the marker existed.
+                $ProfileAdded = @($ProfileIds)
+            }
+            $Next = @($Previous | Where-Object { $ProfileAdded -notcontains $_ })
+        }
+
+        try {
+            Apply-OrbitNvidiaManagedIds -WorkDir $WorkDir -BaselinePath $BaselinePath -ManagedIds $Next
+            $VerifyPath = Join-Path $Root 'verify-profile.nip'
+            Export-SlxdeNvidiaProfileSnapshot -WorkDir $WorkDir -Destination $VerifyPath
+            if (!(Test-OrbitNvidiaManagedState -SnapshotPath $VerifyPath -BaselinePath $BaselinePath -ManagedIds $Next)) {
+                throw 'The NVIDIA driver did not retain the complete gaming profile.'
+            }
+            Remove-Item -LiteralPath $VerifyPath -Force -ErrorAction SilentlyContinue
+        }
+        catch {
+            Apply-OrbitNvidiaManagedIds -WorkDir $WorkDir -BaselinePath $BaselinePath -ManagedIds $Previous
+            throw
+        }
+
+        if ($Next.Count -gt 0) {
+            [System.IO.File]::WriteAllText(
+                $StatePath,
+                ($Next | ConvertTo-Json -Compress),
+                [System.Text.UTF8Encoding]::new($false)
+            )
+        }
+        else {
+            Remove-Item -LiteralPath $StatePath -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath (Join-Path $Root 'managed-profile.nip') -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $BaselinePath -Force -ErrorAction SilentlyContinue
+        }
+
+        if ($Enabled) {
+            Save-OrbitNvidiaGamingProfileMarker -AddedIds $ProfileAdded -IsLaptop $IsLaptop
+        }
+        else {
+            Remove-Item -LiteralPath (Get-OrbitNvidiaGamingProfileMarkerPath) -Force -ErrorAction SilentlyContinue
+        }
+
+        if ($Enabled) {
+            $Mode = if ($IsLaptop) { 'laptop-aware' } else { 'desktop maximum-performance' }
+            $Message = "NVIDIA gaming optimisation applied and verified ($Mode profile)."
+        }
+        else {
+            $Message = 'NVIDIA gaming optimisation restored to the saved driver baseline.'
+        }
+
+        return Get-GuiNvidiaControlStateJson -Message $Message
+    }
+    catch {
+        return ([pscustomobject]@{
+            success=$false
+            available=$true
+            gpu='NVIDIA GPU'
+            items=@()
+            profileEnabled=$false
+            isLaptop=$false
+            profileName=''
+            profileDescription=''
+            message="NVIDIA gaming optimisation failed: $($_.Exception.Message)"
+        } | ConvertTo-Json -Depth 6 -Compress)
     }
 }

@@ -1,10 +1,10 @@
-#define MyAppName "SLXDE OPTI"
-#define MyAppPublisher "SLXDE"
-#define MyAppExeName "SlxdeOptimizer.App.exe"
-#define MyAppURL "https://github.com/7SLXDE/Slxde-Gaming-Optimizer"
+#define MyAppName "Orbit Tune"
+#define MyAppPublisher "Orbit Tune"
+#define MyAppExeName "OrbitTune.exe"
+#define MyAppURL "https://orbittune.com"
 
 #ifndef MyAppVersion
-  #define MyAppVersion "0.15.4.0"
+  #define MyAppVersion "0.23.3.77"
 #endif
 
 #ifndef PublishDir
@@ -22,14 +22,14 @@ AppVersion={#MyAppVersion}
 AppVerName={#MyAppName} {#MyAppVersion}
 AppPublisher={#MyAppPublisher}
 AppPublisherURL={#MyAppURL}
-AppSupportURL={#MyAppURL}/issues
-AppUpdatesURL={#MyAppURL}/releases
-DefaultDirName={autopf}\SLXDE OPTI
-DefaultGroupName=SLXDE OPTI
+AppSupportURL={#MyAppURL}
+AppUpdatesURL={#MyAppURL}
+DefaultDirName={autopf}\Orbit Tune
+DefaultGroupName=Orbit Tune
 DisableProgramGroupPage=yes
 OutputDir={#OutputDir}
-OutputBaseFilename=SLXDE-OPTI-Setup
-SetupIconFile=..\Gui\SlxdeOptimizer.App\Assets\Brand\slxde_app_icon_v1.ico
+OutputBaseFilename=Orbit-Tune-Setup
+SetupIconFile=..\Gui\SlxdeOptimizer.App\Assets\Brand\orbit_tune.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 UninstallDisplayName={#MyAppName}
 Compression=lzma2/max
@@ -43,7 +43,7 @@ RestartApplications=no
 SetupLogging=yes
 VersionInfoVersion={#MyAppVersion}
 VersionInfoCompany={#MyAppPublisher}
-VersionInfoDescription=SLXDE OPTI Windows Installer
+VersionInfoDescription=Orbit Tune Windows Installer
 VersionInfoProductName={#MyAppName}
 VersionInfoProductVersion={#MyAppVersion}
 
@@ -57,11 +57,12 @@ Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription:
 Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\SLXDE OPTI"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"
-Name: "{autodesktop}\SLXDE OPTI"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{autoprograms}\Orbit Tune"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"
+Name: "{autodesktop}\Orbit Tune"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\{#MyAppExeName}"; Description: "Launch SLXDE OPTI"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent runascurrentuser
+Filename: "{app}\{#MyAppExeName}"; Description: "Launch Orbit Tune"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent runascurrentuser
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\Logs"
+Type: filesandordirs; Name: "{app}\Runtime"
