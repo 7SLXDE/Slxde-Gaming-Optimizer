@@ -76,7 +76,7 @@ function Get-OrbitServiceSnapshot {
     if (!$svc) { return $null }
     $reg = "HKLM:\SYSTEM\CurrentControlSet\Services\$Name"
     $start = (Get-ItemProperty -LiteralPath $reg -Name Start -ErrorAction Stop).Start
-    [ordered]@{ name=$Name; start=$start; wasRunning=($svc.Status -eq 'Running') }
+    [ordered]@{ name=$Name; start=$start; wasRunning=($svc.Status -eq 'Running'); dependents=@($svc.DependentServices | Where-Object { $_.Status -eq 'Running' } | ForEach-Object { [string]$_.Name }) }
 }
 function Save-OrbitServiceBackup {
     param([string]$Name,[array]$States)
@@ -95,7 +95,8 @@ function Restore-OrbitServiceBackup {
         $type = switch ([int]$state.start) { 2 { 'Automatic' } 3 { 'Manual' } 4 { 'Disabled' } default { throw 'Unsupported service startup type; backup retained.' } }
         Set-Service -Name $state.name -StartupType $type -ErrorAction Stop
         if ($state.wasRunning) { Start-Service -Name $state.name -ErrorAction Stop }
-        else { Stop-Service -Name $state.name -ErrorAction Stop }
+        else { Stop-Service -Name $state.name -Force -ErrorAction Stop }
+        foreach ($dependent in @($state.dependents)) { if ($dependent) { Start-Service -Name $dependent -ErrorAction SilentlyContinue } }
     }
     Remove-Item -LiteralPath $file -Force -ErrorAction Stop
     return $true
@@ -107,7 +108,8 @@ function Disable-GuiBluetoothServices {
         $states = @($names | ForEach-Object { Get-OrbitServiceSnapshot $_ } | Where-Object { $_ })
         if ($states.Count -eq 0) { return 'No supported Bluetooth services were found on this PC.' }
         Save-OrbitServiceBackup 'bluetooth-services' $states | Out-Null
-        foreach ($state in $states) { Stop-Service -Name $state.name -ErrorAction Stop; Set-Service -Name $state.name -StartupType Disabled -ErrorAction Stop }
+        # -Force also stops the per-user Bluetooth service that depends on these; Windows refuses otherwise.
+        foreach ($state in $states) { Stop-Service -Name $state.name -Force -ErrorAction Stop; Set-Service -Name $state.name -StartupType Disabled -ErrorAction Stop }
         return 'Bluetooth services disabled. Bluetooth devices will stop working until you restore this setting.'
     } catch { return "ERROR: $($_.Exception.Message)" }
 }
@@ -121,7 +123,7 @@ function Disable-GuiPrintingServices {
         $states = @((Get-OrbitServiceSnapshot 'Spooler')) | Where-Object { $_ }
         if ($states.Count -eq 0) { return 'Windows Print Spooler was not found.' }
         Save-OrbitServiceBackup 'printing-services' $states | Out-Null
-        Stop-Service -Name Spooler -ErrorAction Stop
+        Stop-Service -Name Spooler -Force -ErrorAction Stop
         Set-Service -Name Spooler -StartupType Disabled -ErrorAction Stop
         return 'Printing services disabled. Printing will not work until you restore this setting.'
     } catch { return "ERROR: $($_.Exception.Message)" }
@@ -131,15 +133,21 @@ function Restore-GuiPrintingServices {
     catch { return "ERROR: $($_.Exception.Message)" }
 }
 
+function Test-OrbitAmdSoftware {
+    # These settings belong to the AMD Software app. With only the driver installed, nothing reads them.
+    return (Test-Path -LiteralPath (Join-Path $env:ProgramFiles 'AMD\CNext\CNext\RadeonSoftware.exe'))
+}
+
 function Disable-GuiAmdRecordingDvr {
     try {
+        if (!(Test-OrbitAmdSoftware)) { return 'No AMD Software app is installed, so there is no AMD recording to turn off. Nothing was changed.' }
         $amd = @(Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Where-Object { $_.Name -match 'AMD|Radeon' })
         if ($amd.Count -eq 0) { return 'No AMD Radeon GPU was detected. Nothing was changed.' }
         $paths = @('HKCU:\Software\AMD\DVR','HKLM:\SOFTWARE\AMD\DVR')
         $states = New-Object System.Collections.Generic.List[object]
         foreach ($path in $paths) { $states.Add((Get-OrbitRegSnapshot $path 'DvrEnabled')) }
         $states.Add((Get-OrbitRegSnapshot 'HKCU:\Software\AMD\DVR' 'HotkeysDisabled'))
-        Save-OrbitRegBackup 'amd-recording-dvr' @($states) | Out-Null
+        Save-OrbitRegBackup 'amd-recording-dvr' $states.ToArray() | Out-Null
         foreach ($path in $paths) {
             if (!(Test-Path $path)) { New-Item -Path $path -Force | Out-Null }
             New-ItemProperty -Path $path -Name DvrEnabled -Value 0 -PropertyType DWord -Force | Out-Null
@@ -155,6 +163,7 @@ function Restore-GuiAmdRecordingDvr {
 
 function Disable-GuiRadeonOverlay {
     try {
+        if (!(Test-OrbitAmdSoftware)) { return 'No AMD Software app is installed, so there is no Radeon overlay to turn off. Nothing was changed.' }
         $amd = @(Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Where-Object { $_.Name -match 'AMD|Radeon' })
         if ($amd.Count -eq 0) { return 'No AMD Radeon GPU was detected. Nothing was changed.' }
         $states = @(

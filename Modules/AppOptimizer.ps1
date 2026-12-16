@@ -247,7 +247,8 @@ function Optimize-GuiDiscord {
 }
 
 function Restore-GuiDiscord {
-    $ok = ((Restore-OrbitStartupMatches 'discord') -gt 0) -or (Restore-OrbitRunValue 'Discord')
+    $older = Restore-OrbitRunValue 'Discord'
+    $ok = ((Restore-OrbitStartupMatches 'discord') -gt 0) -or $older
     $priorityCount = Restore-OrbitDiscordSessionPriority
     # Restore a settings backup left by an older Orbit Tune build, if one exists.
     $settings = Join-Path $env:APPDATA 'discord\settings.json'
@@ -423,7 +424,7 @@ function Optimize-GuiAdobe {
 }
 
 function Restore-GuiAdobe {
-    $count = (Restore-OrbitStartupMatches 'adobe') + (Restore-OrbitStartupValues @('Adobe Creative Cloud','CCXProcess'))
+    $count = (Restore-OrbitStartupValues @('Adobe Creative Cloud','CCXProcess')) + (Restore-OrbitStartupMatches 'adobe')
     return "Restored $count Adobe startup value(s)."
 }
 
@@ -433,7 +434,7 @@ function Optimize-GuiFirefox {
 }
 
 function Restore-GuiFirefox {
-    $count = (Restore-OrbitStartupMatches 'firefox') + (Restore-OrbitStartupValues @('Firefox','Mozilla Firefox'))
+    $count = (Restore-OrbitStartupValues @('Firefox','Mozilla Firefox')) + (Restore-OrbitStartupMatches 'firefox')
     return "Restored $count Firefox startup value(s)."
 }
 
@@ -443,7 +444,7 @@ function Optimize-GuiSteam {
 }
 
 function Restore-GuiSteam {
-    $count = (Restore-OrbitStartupMatches 'steam') + (Restore-OrbitStartupValues @('Steam'))
+    $count = (Restore-OrbitStartupValues @('Steam')) + (Restore-OrbitStartupMatches 'steam')
     return "Restored $count Steam startup value(s)."
 }
 
@@ -453,12 +454,17 @@ function Optimize-GuiStreamlabs {
 }
 
 function Restore-GuiStreamlabs {
-    $count = (Restore-OrbitStartupMatches 'streamlabs') + (Restore-OrbitStartupValues @('Streamlabs Desktop','Streamlabs OBS','Streamlabs'))
+    $count = (Restore-OrbitStartupValues @('Streamlabs Desktop','Streamlabs OBS','Streamlabs')) + (Restore-OrbitStartupMatches 'streamlabs')
     return "Restored $count Streamlabs startup value(s)."
 }
 
 function Optimize-GuiLaunchers {
-    foreach ($name in @('Steam','EpicGamesLauncher','OneDrive')) { Disable-OrbitRunValue $name }
+    $names = @('Steam','EpicGamesLauncher','OneDrive')
+    $run = Get-Item 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -ErrorAction SilentlyContinue
+    $found = @($names | Where-Object { $run -and $run.GetValueNames() -contains $_ })
+    $alreadyOff = @($names | Where-Object { Test-Path (Join-Path (Get-OrbitAppBackupDir) "$_-run.json") })
+    if ($found.Count -eq 0 -and $alreadyOff.Count -eq 0) { return 'No Steam, Epic Games Launcher or OneDrive startup entries were found. Nothing was changed.' }
+    foreach ($name in $names) { Disable-OrbitRunValue $name }
     return "Launcher startup profile applied:`n`n- Disabled detected Steam, Epic Games Launcher and OneDrive startup entries`n- Applications were not uninstalled or stopped`n- Cloud sync settings were not changed"
 }
 
@@ -492,50 +498,46 @@ function Restore-OrbitStartupValues {
 }
 
 function Optimize-GuiLogitechGHub {
-    $startup = @('LGHUB','Logitech G HUB')
-    Disable-OrbitStartupValues $startup
+    $startup = Disable-OrbitStartupMatches 'logitech' @('LGHUB*','Logitech G HUB*')
     $stopped = Stop-OrbitOptionalProcesses @('lghub','lghub_agent','lghub_updater','lghub_system_tray')
-    return "Logitech G HUB gaming-session profile applied.`n`n- Disabled detected G HUB startup entries`n- Closed $stopped G HUB interface/agent process(es)`n- Logitech device drivers and Windows services were left installed`n- On-board device profiles continue working where configured"
+    return "Logitech G HUB gaming-session profile applied.`n`n- $(Format-OrbitStartupResult $startup 'G HUB')`n- Closed $stopped G HUB interface/agent process(es)`n- Logitech device drivers and Windows services were left installed`n- On-board device profiles continue working where configured"
 }
 
 function Restore-GuiLogitechGHub {
-    $count = Restore-OrbitStartupValues @('LGHUB','Logitech G HUB')
+    $count = (Restore-OrbitStartupValues @('LGHUB','Logitech G HUB')) + (Restore-OrbitStartupMatches 'logitech')
     return "Restored $count Logitech G HUB startup value(s). Open G HUB manually if you need software-controlled macros or lighting."
 }
 
 function Optimize-GuiRazerSynapse {
-    $startup = @('Razer Synapse','Razer Central','RazerAppEngine')
-    Disable-OrbitStartupValues $startup
+    $startup = Disable-OrbitStartupMatches 'razer' @('Razer Synapse*','Razer Central*','RazerCentral*','RazerAppEngine*')
     $stopped = Stop-OrbitOptionalProcesses @('Razer Synapse 3','RazerCentral','RazerAppEngine','Razer Synapse')
-    return "Razer Synapse gaming-session profile applied.`n`n- Disabled detected Razer startup entries`n- Closed $stopped Razer interface process(es)`n- Razer drivers and Windows services were preserved`n- Open Synapse again if a game needs software-only macros, profiles or Chroma"
+    return "Razer Synapse gaming-session profile applied.`n`n- $(Format-OrbitStartupResult $startup 'Razer')`n- Closed $stopped Razer interface process(es)`n- Razer drivers and Windows services were preserved`n- Open Synapse again if a game needs software-only macros, profiles or Chroma"
 }
 
 function Restore-GuiRazerSynapse {
-    $count = Restore-OrbitStartupValues @('Razer Synapse','Razer Central','RazerAppEngine')
+    $count = (Restore-OrbitStartupValues @('Razer Synapse','Razer Central','RazerAppEngine')) + (Restore-OrbitStartupMatches 'razer')
     return "Restored $count Razer startup value(s)."
 }
 
 function Optimize-GuiCorsairIcue {
-    $startup = @('Corsair Utility Engine','iCUE','CORSAIR iCUE5 Software')
-    Disable-OrbitStartupValues $startup
+    $startup = Disable-OrbitStartupMatches 'corsair' @('Corsair Utility Engine*','iCUE*','CORSAIR iCUE*')
     $stopped = Stop-OrbitOptionalProcesses @('iCUE','iCUE Launcher','iCUEDevicePluginHost')
-    return "Corsair iCUE gaming-session profile applied.`n`n- Disabled detected iCUE startup entries`n- Closed $stopped iCUE interface/plugin process(es)`n- Corsair device services were preserved for hardware communication"
+    return "Corsair iCUE gaming-session profile applied.`n`n- $(Format-OrbitStartupResult $startup 'iCUE')`n- Closed $stopped iCUE interface/plugin process(es)`n- Corsair device services were preserved for hardware communication"
 }
 
 function Restore-GuiCorsairIcue {
-    $count = Restore-OrbitStartupValues @('Corsair Utility Engine','iCUE','CORSAIR iCUE5 Software')
+    $count = (Restore-OrbitStartupValues @('Corsair Utility Engine','iCUE','CORSAIR iCUE5 Software')) + (Restore-OrbitStartupMatches 'corsair')
     return "Restored $count Corsair iCUE startup value(s)."
 }
 
 function Optimize-GuiSteelSeriesGg {
-    $startup = @('SteelSeries GG','SteelSeriesGG')
-    Disable-OrbitStartupValues $startup
+    $startup = Disable-OrbitStartupMatches 'steelseries' @('SteelSeries GG*','SteelSeriesGG*')
     $stopped = Stop-OrbitOptionalProcesses @('SteelSeriesGG','SteelSeriesGGClient')
-    return "SteelSeries GG gaming-session profile applied.`n`n- Disabled detected GG startup entries`n- Closed $stopped GG interface process(es)`n- SteelSeries device services and Sonar audio processes were preserved"
+    return "SteelSeries GG gaming-session profile applied.`n`n- $(Format-OrbitStartupResult $startup 'GG')`n- Closed $stopped GG interface process(es)`n- SteelSeries device services and Sonar audio processes were preserved"
 }
 
 function Restore-GuiSteelSeriesGg {
-    $count = Restore-OrbitStartupValues @('SteelSeries GG','SteelSeriesGG')
+    $count = (Restore-OrbitStartupValues @('SteelSeries GG','SteelSeriesGG')) + (Restore-OrbitStartupMatches 'steelseries')
     return "Restored $count SteelSeries GG startup value(s)."
 }
 
@@ -547,19 +549,20 @@ function Optimize-GuiSpotify {
 }
 
 function Restore-GuiSpotify {
-    $ok = ((Restore-OrbitStartupMatches 'spotify') -gt 0) -or (Restore-OrbitRunValue 'Spotify')
-    return "Spotify startup restored: $ok."
+    $older = Restore-OrbitRunValue 'Spotify'
+    $ok = ((Restore-OrbitStartupMatches 'spotify') -gt 0) -or $older
+    Get-Process Spotify -ErrorAction SilentlyContinue | ForEach-Object { try { if ([string]$_.PriorityClass -eq 'BelowNormal') { $_.PriorityClass = 'Normal' } } catch {} }
+    return "Spotify startup restored: $ok. Running Spotify is back to Normal priority."
 }
 
 function Optimize-GuiCaptureApps {
-    $startup = @('Medal','Medal.tv','Overwolf','Outplayed')
-    Disable-OrbitStartupValues $startup
+    $startup = Disable-OrbitStartupMatches 'capture' @('Medal','Medal.tv','electron.app.Medal','Overwolf','Outplayed')
     $stopped = Stop-OrbitOptionalProcesses @('Medal','MedalEncoder','Overwolf','OverwolfBrowser','Outplayed')
-    return "Capture-software gaming profile applied.`n`n- Disabled detected Medal, Outplayed and Overwolf startup entries`n- Closed $stopped optional capture/interface process(es)`n- Game files and Windows capture settings were not changed`n- Reopen your capture app when you want clipping again"
+    return "Capture-software gaming profile applied.`n`n- $(Format-OrbitStartupResult $startup 'clip app')`n- Closed $stopped optional capture/interface process(es)`n- Game files and Windows capture settings were not changed`n- Reopen your capture app when you want clipping again"
 }
 
 function Restore-GuiCaptureApps {
-    $count = Restore-OrbitStartupValues @('Medal','Medal.tv','Overwolf','Outplayed')
+    $count = (Restore-OrbitStartupValues @('Medal','Medal.tv','Overwolf','Outplayed')) + (Restore-OrbitStartupMatches 'capture')
     return "Restored $count saved capture-software startup value(s). Open the app manually to resume clipping now."
 }
 
@@ -570,6 +573,7 @@ function Optimize-GuiWallpaperEngine {
 }
 
 function Restore-GuiWallpaperEngine {
-    $ok = ((Restore-OrbitStartupMatches 'wallpaperengine') -gt 0) -or (Restore-OrbitRunValue 'WallpaperEngine')
+    $older = Restore-OrbitRunValue 'WallpaperEngine'
+    $ok = ((Restore-OrbitStartupMatches 'wallpaperengine') -gt 0) -or $older
     return "Wallpaper Engine startup restored: $ok. Start Wallpaper Engine manually to resume the animated wallpaper now."
 }

@@ -42,6 +42,7 @@ function Set-OrbitOptionalRegistryControl {
     New-ItemProperty -LiteralPath $Path -Name $ValueName -Value $Value -PropertyType $Kind -Force -ErrorAction Stop | Out-Null
     $written = (Get-Item -LiteralPath $Path -ErrorAction Stop).GetValue($ValueName)
     if ([string]$written -ne [string]$Value) { throw "Windows did not apply $ValueName." }
+    Update-OrbitLiveSetting $Name
 }
 
 function Restore-OrbitOptionalRegistryControl {
@@ -56,12 +57,13 @@ function Restore-OrbitOptionalRegistryControl {
         Remove-ItemProperty -LiteralPath $saved.Path -Name $saved.Name -ErrorAction SilentlyContinue
     }
     Remove-Item -LiteralPath $file -Force -ErrorAction Stop
+    Update-OrbitLiveSetting $Name
 }
 
 function Disable-GuiCeipParticipation {
     try {
         Assert-OrbitOptionalPolicyEdition
-        Set-OrbitOptionalRegistryControl 'ceip' 'HKLM:\SOFTWARE\Policies\Microsoft\SQMClient\Windows' 'CEIPEnable' 1 'DWord'
+        Set-OrbitOptionalRegistryControl 'ceip' 'HKLM:\SOFTWARE\Policies\Microsoft\SQMClient\Windows' 'CEIPEnable' 0 'DWord'
         return 'Success - Windows Customer Experience Improvement Program opt-out enabled. This does not disable required diagnostic data.'
     } catch { return "Failed: $($_.Exception.Message)" }
 }
@@ -88,12 +90,12 @@ function Set-GuiFastKeyboardRepeat {
     try {
         # Repeat affects held keys in text fields; it does not change game input polling.
         Set-OrbitOptionalRegistryControl 'keyboard-repeat' 'HKCU:\Control Panel\Keyboard' 'KeyboardSpeed' '31' 'String'
-        return 'Success - held keys repeat at the fastest Windows rate. Sign out and in if an app does not pick it up.'
+        return 'Success - held keys repeat at the fastest Windows rate.'
     } catch { return "Failed: $($_.Exception.Message)" }
 }
 
 function Restore-GuiFastKeyboardRepeat {
-    try { Restore-OrbitOptionalRegistryControl 'keyboard-repeat'; return 'Success - previous keyboard repeat speed restored. Sign out and in if needed.' }
+    try { Restore-OrbitOptionalRegistryControl 'keyboard-repeat'; return 'Success - previous keyboard repeat speed restored.' }
     catch { return "Failed: $($_.Exception.Message)" }
 }
 
@@ -329,6 +331,7 @@ function Set-OrbitAppearanceSetting {
         }
         if ($Type -eq 'DWord') { Set-OrbitRegDword $Path $Name ([int]$Value) }
         else { Set-OrbitRegString $Path $Name ([string]$Value) }
+        Update-OrbitLiveSetting $BackupName
         Write-Log ("Appearance setting applied: {0}" -f $BackupName)
         return $SuccessMessage
     } catch { return "ERROR: $($_.Exception.Message)" }
@@ -351,6 +354,7 @@ function Restore-OrbitAppearanceSetting {
             Remove-ItemProperty -LiteralPath ([string]$backup.Path) -Name ([string]$backup.Name) -ErrorAction SilentlyContinue
         }
         Remove-Item -LiteralPath $backupPath -Force
+        Update-OrbitLiveSetting $BackupName
         Write-Log ("Appearance setting restored: {0}" -f $BackupName)
         return $SuccessMessage
     } catch { return "ERROR: $($_.Exception.Message)" }
@@ -469,12 +473,15 @@ function Restore-GuiPerformanceMode {
 function Disable-GuiPowerThrottling {
     try {
         $path = 'HKLM:\SYSTEM\CurrentControlSet\Control\Power\PowerThrottling'
-        $existing = Get-ItemProperty -Path $path -Name 'PowerThrottlingOff' -ErrorAction SilentlyContinue
-        [pscustomobject]@{
-            ValueExisted = ($null -ne $existing)
-            Value = if ($null -ne $existing) { [int]$existing.PowerThrottlingOff } else { $null }
-            Created = (Get-Date).ToString('o')
-        } | ConvertTo-Json | Set-Content -LiteralPath (Get-OrbitPowerThrottlingBackupPath) -Encoding UTF8
+        $backupPath = Get-OrbitPowerThrottlingBackupPath
+        if (!(Test-Path -LiteralPath $backupPath)) {
+            $existing = Get-ItemProperty -Path $path -Name 'PowerThrottlingOff' -ErrorAction SilentlyContinue
+            [pscustomobject]@{
+                ValueExisted = ($null -ne $existing)
+                Value = if ($null -ne $existing) { [int]$existing.PowerThrottlingOff } else { $null }
+                Created = (Get-Date).ToString('o')
+            } | ConvertTo-Json | Set-Content -LiteralPath $backupPath -Encoding UTF8
+        }
         Set-OrbitRegDword $path 'PowerThrottlingOff' 1
         Write-Log 'Windows power throttling disabled with exact-value backup'
         return 'Success - Windows power throttling disabled. The previous policy value was backed up for exact restoration. Restart recommended.'
@@ -502,6 +509,7 @@ function Enable-GuiFileExtensions {
         Save-OrbitSettingBackup -Name 'file-extensions' -Values @(
             'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced|HideFileExt')
         Set-OrbitRegDword 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced' 'HideFileExt' 0
+        Update-OrbitLiveSetting 'file-extensions'
         Write-Log 'File extensions enabled'
         return 'Success - File Explorer will show known file extensions. Restart Explorer if the view does not refresh.'
     }
@@ -572,6 +580,7 @@ function Disable-GuiStickyKeyPrompts {
         Set-OrbitRegString 'HKCU:\Control Panel\Accessibility\StickyKeys' 'Flags' '506'
         Set-OrbitRegString 'HKCU:\Control Panel\Accessibility\Keyboard Response' 'Flags' '122'
         Set-OrbitRegString 'HKCU:\Control Panel\Accessibility\ToggleKeys' 'Flags' '58'
+        Update-OrbitLiveSetting 'sticky-key-prompts'
         Write-Log 'Accessibility shortcut prompts disabled'
         return 'Success - Sticky Keys, Filter Keys and Toggle Keys shortcut prompts disabled.'
     }
@@ -730,6 +739,7 @@ function Enable-GuiHiddenFiles {
         Save-OrbitSettingBackup -Name 'hidden-files' -Values @(
             'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced|Hidden')
         Set-OrbitRegDword 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced' 'Hidden' 1
+        Update-OrbitLiveSetting 'hidden-files'
         return 'Success - hidden files are now visible in File Explorer.'
     }
     catch { return "Failed: $($_.Exception.Message)" }
@@ -750,6 +760,7 @@ function Enable-GuiExplorerFullPath {
         Save-OrbitSettingBackup -Name 'explorer-full-path' -Values @(
             'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\CabinetState|FullPath')
         Set-OrbitRegDword 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\CabinetState' 'FullPath' 1
+        Update-OrbitLiveSetting 'explorer-full-path'
         return 'Success - File Explorer title bars will show the full path where supported.'
     }
     catch { return "Failed: $($_.Exception.Message)" }
@@ -955,14 +966,21 @@ These settings are adapter-dependent. Orbit Tune only changes properties exposed
 function Enable-GuiNetworkLatencyProfile {
     $adapter = Get-SlxdeActiveInternetAdapter
     if (!$adapter) { return 'Failed - no active physical adapter found.' }
-    $props = @(Get-NetAdapterAdvancedProperty -Name $adapter.Name -ErrorAction SilentlyContinue)
-    $backup = [pscustomobject]@{
-        Adapter = $adapter.Name
-        Created = (Get-Date).ToString('o')
-        Properties = @($props | Select-Object DisplayName, DisplayValue)
-        RssEnabled = [bool](Get-NetAdapterRss -Name $adapter.Name -ErrorAction SilentlyContinue).Enabled
+    # Only the settings this profile changes are saved, so undoing it leaves the rest alone.
+    $props = @(Get-NetAdapterAdvancedProperty -Name $adapter.Name -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -match '^(Interrupt Moderation|Flow Control)$' })
+    $backupPath = Get-OrbitLatencyBackupPath
+    if (Test-Path -LiteralPath $backupPath) {
+        $saved = Get-Content -LiteralPath $backupPath -Raw | ConvertFrom-Json
+        if ($saved.Adapter -ne $adapter.Name) { return "Failed - this profile is still on for '$($saved.Adapter)'. Switch it off first, then on again for '$($adapter.Name)'." }
     }
-    $backup | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Get-OrbitLatencyBackupPath) -Encoding UTF8
+    else {
+        [pscustomobject]@{
+            Adapter = $adapter.Name
+            Created = (Get-Date).ToString('o')
+            Properties = @($props | Select-Object DisplayName, DisplayValue)
+            RssEnabled = [bool](Get-NetAdapterRss -Name $adapter.Name -ErrorAction SilentlyContinue).Enabled
+        } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $backupPath -Encoding UTF8
+    }
     $changes = New-Object System.Collections.Generic.List[string]
     foreach ($target in @(
         @{ Pattern='^Interrupt Moderation$'; Value='Disabled' },
@@ -1160,6 +1178,50 @@ function Restore-GuiPacketCoalescing {
         if ($b.Uro -in @('enabled','disabled')) { netsh int udp set global "uro=$($b.Uro)" | Out-Null }
         Remove-Item -LiteralPath $backupPath -Force
         return "Restored the saved packet coalescing settings for $($b.Adapter)."
+    }
+    catch { return "Failed: $($_.Exception.Message)" }
+}
+
+# Bufferbloat mode: a smaller TCP receive window means each download keeps less data waiting in
+# the router, so other traffic (game packets) waits less. It costs download speed.
+function Get-OrbitAutoTuningLevel {
+    $setting = Get-NetTCPSetting -SettingName Internet -ErrorAction SilentlyContinue
+    if ($setting -and $setting.AutoTuningLevelLocal) { return ([string]$setting.AutoTuningLevelLocal).ToLowerInvariant() }
+    return $null
+}
+
+function Get-OrbitBufferbloatBackupPath {
+    $dir = Join-Path $env:ProgramData 'Orbit Tune\Backups'
+    New-Item -ItemType Directory -Path $dir -Force | Out-Null
+    return Join-Path $dir 'bufferbloat.json'
+}
+
+function Enable-GuiBufferbloatMode {
+    if (!(Assert-Admin)) { return 'Failed - run the app as Administrator' }
+    try {
+        $level = Get-OrbitAutoTuningLevel
+        if (!$level) { return 'Failed - Windows did not report its current download window setting.' }
+        $path = Get-OrbitBufferbloatBackupPath
+        if (!(Test-Path -LiteralPath $path)) { [pscustomobject]@{ Level = $level } | ConvertTo-Json | Set-Content -LiteralPath $path -Encoding UTF8 }
+        netsh int tcp set global autotuninglevel=highlyrestricted | Out-Null
+        if ((Get-OrbitAutoTuningLevel) -ne 'highlyrestricted') { return 'Failed - Windows did not accept the change.' }
+        Write-Log "Bufferbloat mode on (was $level)"
+        return "Success - Bufferbloat mode is on. Downloads will be slower. Run the Internet quality test before and after to see if it helps you."
+    }
+    catch { return "Failed: $($_.Exception.Message)" }
+}
+
+function Restore-GuiBufferbloatMode {
+    if (!(Assert-Admin)) { return 'Failed - run the app as Administrator' }
+    $path = Get-OrbitBufferbloatBackupPath
+    if (!(Test-Path -LiteralPath $path)) { return 'Failed - no saved bufferbloat setting was found.' }
+    try {
+        $level = [string](Get-Content -LiteralPath $path -Raw | ConvertFrom-Json).Level
+        if ($level -notin @('disabled','highlyrestricted','restricted','normal','experimental')) { $level = 'normal' }
+        netsh int tcp set global "autotuninglevel=$level" | Out-Null
+        if ((Get-OrbitAutoTuningLevel) -ne $level) { return 'Failed - Windows did not accept the change.' }
+        Remove-Item -LiteralPath $path -Force
+        return "Success - Bufferbloat mode is off and full download speed is back."
     }
     catch { return "Failed: $($_.Exception.Message)" }
 }

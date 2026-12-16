@@ -50,6 +50,8 @@ function Disable-BackgroundApps {
         $Global = Get-OrbitRegistryValueState -Path $Root -Name 'GlobalUserDisabled'
         $Entries = @()
         $Changed = 0
+        # Keep what was saved the first time; a second apply would otherwise save Orbit's own values.
+        $Saved = if (Test-Path -LiteralPath $BackupPath) { Get-Content -LiteralPath $BackupPath -Raw | ConvertFrom-Json } else { $null }
 
         foreach ($Key in @(Get-ChildItem -LiteralPath $Root -ErrorAction SilentlyContinue)) {
             $Name = $Key.PSChildName
@@ -61,13 +63,14 @@ function Disable-BackgroundApps {
 
             $Disabled = Get-OrbitRegistryValueState -Path $Key.PSPath -Name 'Disabled'
             $DisabledByUser = Get-OrbitRegistryValueState -Path $Key.PSPath -Name 'DisabledByUser'
-            $Entries += [pscustomobject]@{
+            $Earlier = if ($Saved) { $Saved.Entries | Where-Object { $_.Name -eq $Name } | Select-Object -First 1 }
+            $Entries += if ($Earlier) { $Earlier } else { [pscustomobject]@{
                 Name = $Name
                 DisabledExisted = [bool]$Disabled.Exists
                 DisabledValue = $Disabled.Value
                 DisabledByUserExisted = [bool]$DisabledByUser.Exists
                 DisabledByUserValue = $DisabledByUser.Value
-            }
+            } }
 
             New-ItemProperty -LiteralPath $Key.PSPath -Name 'Disabled' -Value 1 -PropertyType DWord -Force | Out-Null
             New-ItemProperty -LiteralPath $Key.PSPath -Name 'DisabledByUser' -Value 1 -PropertyType DWord -Force | Out-Null
@@ -77,8 +80,8 @@ function Disable-BackgroundApps {
         [pscustomobject]@{
             Version = 1
             CapturedAt = (Get-Date).ToString('o')
-            GlobalUserDisabledExisted = [bool]$Global.Exists
-            GlobalUserDisabledValue = $Global.Value
+            GlobalUserDisabledExisted = if ($Saved) { [bool]$Saved.GlobalUserDisabledExisted } else { [bool]$Global.Exists }
+            GlobalUserDisabledValue = if ($Saved) { $Saved.GlobalUserDisabledValue } else { $Global.Value }
             Entries = $Entries
         } | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $BackupPath -Encoding UTF8
 
@@ -90,7 +93,8 @@ function Disable-BackgroundApps {
 
         Write-Log "Restricted background activity for $Changed supported non-essential Store app registrations"
         if ($Changed -eq 0) {
-            return 'Success - no matching supported background-app registrations were found. Nothing needed changing.'
+            Remove-Item -LiteralPath $BackupPath -Force -ErrorAction SilentlyContinue
+            return 'No matching Store apps were found on this PC, so there was nothing to restrict. Nothing was changed.'
         }
         return "Success - restricted background activity for $Changed supported non-essential Store app registrations."
     }
@@ -214,6 +218,10 @@ function Get-OrbitUsbSelectiveSuspendState {
             if ($DcExists) { $DcValue = [int]$Key.GetValue('DCSettingIndex') }
         }
     }
+    # Windows refuses to delete these values again, so when the plan was using its default,
+    # save that default and write it back on restore.
+    if (!$AcExists) { $AcValue = Get-OrbitPowerSetting $SchemeGuid $SubGroup $Setting 'AC'; $AcExists = $null -ne $AcValue }
+    if (!$DcExists) { $DcValue = Get-OrbitPowerSetting $SchemeGuid $SubGroup $Setting 'DC'; $DcExists = $null -ne $DcValue }
     return [pscustomobject]@{ SchemeGuid=$SchemeGuid; RegistryPath=$RegPath; AcExisted=$AcExists; AcValue=$AcValue; DcExisted=$DcExists; DcValue=$DcValue }
 }
 
@@ -272,9 +280,9 @@ function Restore-USBPowerSaving {
             $Setting = '48e6b7a6-50f5-4782-a5d4-53bb8f07e226'
             $Scheme = [string]$State.Power.SchemeGuid
             if ([bool]$State.Power.AcExisted) { & powercfg /setacvalueindex $Scheme $SubGroup $Setting ([int]$State.Power.AcValue) 2>$null | Out-Null }
-            elseif ($State.Power.RegistryPath -and (Test-Path ([string]$State.Power.RegistryPath))) { Remove-ItemProperty -Path ([string]$State.Power.RegistryPath) -Name 'ACSettingIndex' -ErrorAction SilentlyContinue }
+            else { & powercfg /setacvalueindex $Scheme $SubGroup $Setting 1 2>$null | Out-Null }  # older backup: Windows default is on
             if ([bool]$State.Power.DcExisted) { & powercfg /setdcvalueindex $Scheme $SubGroup $Setting ([int]$State.Power.DcValue) 2>$null | Out-Null }
-            elseif ($State.Power.RegistryPath -and (Test-Path ([string]$State.Power.RegistryPath))) { Remove-ItemProperty -Path ([string]$State.Power.RegistryPath) -Name 'DCSettingIndex' -ErrorAction SilentlyContinue }
+            else { & powercfg /setdcvalueindex $Scheme $SubGroup $Setting 1 2>$null | Out-Null }
             if ((Get-OrbitActivePowerSchemeGuid) -eq $Scheme) { & powercfg /setactive $Scheme 2>$null | Out-Null }
         }
 

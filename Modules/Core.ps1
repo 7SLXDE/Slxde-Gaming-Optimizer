@@ -6,7 +6,7 @@ function Show-Banner {
     Clear-Host
     Write-Host ""
     Write-Host "=============================================================" -ForegroundColor Cyan
-    Write-Host "                 Orbit Tune 0.23.3.78" -ForegroundColor Green
+    Write-Host "                 Orbit Tune 0.23.3.79" -ForegroundColor Green
     Write-Host "=============================================================" -ForegroundColor Cyan
     Write-Host ""
 }
@@ -99,6 +99,62 @@ function Restore-OrbitSettingBackup {
     return $true
 }
 
+# Windows reads these registry values only at sign-in. This tells the running session about them,
+# so a switch works straight away. Names are the backup names used by each switch.
+$script:OrbitLiveSettings = @('mouse-acceleration','input-responsiveness','menu-delay','keyboard-repeat','minimise-animations','sticky-key-prompts','taskbar-animations','transparency','aero-peek','file-extensions','hidden-files','explorer-full-path')
+
+function Update-OrbitLiveSetting {
+    param([string]$Name)
+    if ($script:OrbitLiveSettings -notcontains $Name) { return }
+    try {
+        if (!('OrbitLive' -as [type])) {
+            Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class OrbitLive {
+    [DllImport("user32.dll", SetLastError = true)] static extern bool SystemParametersInfo(uint action, uint param, IntPtr data, uint save);
+    [DllImport("user32.dll", SetLastError = true)] static extern bool SystemParametersInfo(uint action, uint param, int[] data, uint save);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessageTimeout(IntPtr window, uint message, IntPtr w, string l, uint flags, uint timeout, out IntPtr result);
+    [DllImport("shell32.dll")] static extern void SHChangeNotify(int id, uint flags, IntPtr a, IntPtr b);
+    const uint Announce = 2;
+    public static bool Number(uint action, uint value) { return SystemParametersInfo(action, value, IntPtr.Zero, Announce); }
+    public static bool Numbers(uint action, uint param, int[] data) { return SystemParametersInfo(action, param, data, Announce); }
+    // Sticky, Filter and Toggle Keys: read the whole structure, change only its flags.
+    public static bool Flags(uint get, uint set, int count, int flags) {
+        int[] data = new int[count]; data[0] = count * 4;
+        if (!SystemParametersInfo(get, (uint)data[0], data, 0)) return false;
+        data[1] = flags;
+        return SystemParametersInfo(set, (uint)data[0], data, Announce);
+    }
+    public static void Broadcast(string area) { IntPtr r; SendMessageTimeout((IntPtr)0xffff, 0x1A, IntPtr.Zero, area, 2, 500, out r); }
+    public static void RefreshExplorer() { SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero); }
+}
+'@
+        }
+        $read = {
+            param($Path, $ValueName, $Default)
+            $value = (Get-ItemProperty -LiteralPath "HKCU:\Control Panel\$Path" -Name $ValueName -ErrorAction SilentlyContinue).$ValueName
+            $number = 0
+            if ([int]::TryParse([string]$value, [ref]$number) -and $number -ge 0) { $number } else { $Default }
+        }
+        switch ($Name) {
+            'mouse-acceleration' { [void][OrbitLive]::Numbers(4, 0, [int[]]@((& $read 'Mouse' 'MouseThreshold1' 6), (& $read 'Mouse' 'MouseThreshold2' 10), (& $read 'Mouse' 'MouseSpeed' 1))) }
+            'input-responsiveness' { [void][OrbitLive]::Number(0x67, (& $read 'Mouse' 'MouseHoverTime' 400)) }
+            'menu-delay' { [void][OrbitLive]::Number(0x6B, (& $read 'Desktop' 'MenuShowDelay' 400)) }
+            'keyboard-repeat' { [void][OrbitLive]::Number(0x0B, (& $read 'Keyboard' 'KeyboardSpeed' 31)) }
+            'minimise-animations' { [void][OrbitLive]::Numbers(0x49, 8, [int[]]@(8, (& $read 'Desktop\WindowMetrics' 'MinAnimate' 1))) }
+            'sticky-key-prompts' {
+                [void][OrbitLive]::Flags(0x3A, 0x3B, 2, (& $read 'Accessibility\StickyKeys' 'Flags' 510))
+                [void][OrbitLive]::Flags(0x32, 0x33, 6, (& $read 'Accessibility\Keyboard Response' 'Flags' 126))
+                [void][OrbitLive]::Flags(0x34, 0x35, 2, (& $read 'Accessibility\ToggleKeys' 'Flags' 62))
+            }
+            'transparency' { [OrbitLive]::Broadcast('ImmersiveColorSet') }
+            default { [OrbitLive]::Broadcast('TraySettings'); [OrbitLive]::RefreshExplorer() }
+        }
+    }
+    catch { Write-Log "Could not apply '$Name' to the running session: $($_.Exception.Message)" 'WARN' }
+}
+
 function Invoke-OrbitSettingRestore {
     # Restores the saved pre-Orbit state. When no backup exists (for example the
     # setting was changed by an older build), an individual restore applies the
@@ -112,6 +168,7 @@ function Invoke-OrbitSettingRestore {
     )
 
     if (Restore-OrbitSettingBackup -Name $Name) {
+        Update-OrbitLiveSetting $Name
         Write-Log "Restored exact pre-Orbit state for $Label"
         return "Success - your previous $Label setting was restored."
     }
@@ -119,6 +176,7 @@ function Invoke-OrbitSettingRestore {
         return "Skipped - Orbit Tune has no saved $Label backup, so it was left unchanged."
     }
     & $Fallback | Out-Null
+    Update-OrbitLiveSetting $Name
     Write-Log "No backup for $Label; applied Windows default"
     return "Success - there was no saved Orbit backup for $Label (it may predate this version), so the Windows default was applied."
 }

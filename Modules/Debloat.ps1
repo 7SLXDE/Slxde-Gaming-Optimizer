@@ -98,6 +98,33 @@ function Get-OrbitDebloatDefinitions {
         # Same backup as the "Prevent signed-in restarts" toggle, which records both values.
         'NoAutoRestart' = @{ Backup = 'no-auto-restart'; ExtraBackupValues = @('HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU|AUPowerManagement'); Registry = @(
             (New-OrbitDebloatReg 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU' 'NoAutoRebootWithLoggedOnUsers' 1)) }
+        # The options below cover the same ground as Chris Titus Tech's WinUtil (MIT licence).
+        'WindowsAIOff' = @{ Registry = @(
+            (New-OrbitDebloatReg 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsAI' 'DisableAIDataAnalysis' 1),
+            (New-OrbitDebloatReg 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsAI' 'DisableClickToDo' 1),
+            (New-OrbitDebloatReg 'HKLM:\SOFTWARE\Policies\WindowsNotepad' 'DisableAIFeatures' 1)) }
+        'LocationOff' = @{ Registry = @((New-OrbitDebloatReg 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\LocationAndSensors' 'DisableLocation' 1)) }
+        'OnlineSpeechOff' = @{ Registry = @((New-OrbitDebloatReg 'HKCU:\Software\Microsoft\Speech_OneCore\Settings\OnlineSpeechPrivacy' 'HasAccepted' 0)) }
+        'ExplorerAdsOff' = @{ Registry = @((New-OrbitDebloatReg $adv 'ShowSyncProviderNotifications' 0)) }
+        'StartAccountPromptsOff' = @{ Registry = @((New-OrbitDebloatReg $adv 'Start_AccountNotifications' 0)) }
+        'FolderDiscoveryOff' = @{ Registry = @((New-OrbitDebloatReg 'HKCU:\Software\Classes\Local Settings\Software\Microsoft\Windows\Shell\Bags\AllFolders\Shell' 'FolderType' 'NotSpecified' 'String')) }
+        'ClassicContextMenu' = @{ EmptyKey = @{ Root = 'HKCU:\Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}'; Sub = 'InprocServer32' } }
+        'ExplorerHomeGalleryOff' = @{ Registry = @(
+            (New-OrbitDebloatReg 'HKCU:\Software\Classes\CLSID\{f874310e-b6b7-47dc-bc84-b9e6b38f5903}' 'System.IsPinnedToNameSpaceTree' 0),
+            (New-OrbitDebloatReg 'HKCU:\Software\Classes\CLSID\{e88865ea-0e1c-4e20-9aa6-edcd0212c87c}' 'System.IsPinnedToNameSpaceTree' 0)) }
+        'CompatScanOff' = @{ Tasks = @(
+            '\Microsoft\Windows\Application Experience\Microsoft Compatibility Appraiser',
+            '\Microsoft\Windows\Application Experience\Microsoft Compatibility Appraiser Exp',
+            '\Microsoft\Windows\Application Experience\ProgramDataUpdater') }
+        'MapsUpdatesOff' = @{ Registry = @((New-OrbitDebloatReg 'HKLM:\SYSTEM\Maps' 'AutoUpdateEnabled' 0)) }
+        'CompanionAppsOff' = @{ Registry = @((New-OrbitDebloatReg 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Device Metadata' 'PreventDeviceMetadataFromNetwork' 1)) }
+        'NotificationPopupsOff' = @{ Registry = @((New-OrbitDebloatReg 'HKCU:\Software\Microsoft\Windows\CurrentVersion\PushNotifications' 'ToastEnabled' 0)) }
+        'StorageSenseOff' = @{ Registry = @((New-OrbitDebloatReg 'HKCU:\Software\Microsoft\Windows\CurrentVersion\StorageSense\Parameters\StoragePolicy' '01' 0)) }
+        'WpbtOff' = @{ Registry = @((New-OrbitDebloatReg 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager' 'DisableWpbtExecution' 1)) }
+        'DeviceInstallersOff' = @{ Registry = @((New-OrbitDebloatReg 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Device Installer' 'DisableCoInstallers' 1)) }
+        'ErrorReportingOff' = @{ Services = @('WerSvc'); Registry = @((New-OrbitDebloatReg 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting' 'Disabled' 1)) }
+        'InsiderRetailOff' = @{ Services = @('wisvc', 'RetailDemo') }
+        'SearchIndexingOff' = @{ Services = @('WSearch') }
         'HibernationOff' = @{ Hibernation = $true }
         'PrintSpoolerOff' = @{ Services = @('Spooler') }
         'FaxOff' = @{ Services = @('Fax') }
@@ -126,13 +153,6 @@ function Set-OrbitDebloatApplied {
     $unique = @($Options | Where-Object { $_ } | Sort-Object -Unique)
     if ($unique.Count -eq 0) { Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue; return }
     ConvertTo-Json -InputObject $unique | Set-Content -LiteralPath $path -Encoding UTF8
-}
-
-function Get-OrbitUsbSuspendRegistryEntries {
-    $scheme = Get-OrbitActivePowerSchemeGuid
-    if (!$scheme) { throw 'The active power plan could not be identified.' }
-    $path = "HKLM:\SYSTEM\CurrentControlSet\Control\Power\User\PowerSchemes\$scheme\2a737441-1930-4402-8d77-b2bebba308a3\48e6b7a6-50f5-4782-a5d4-53bb8f07e226"
-    return @("$path|ACSettingIndex", "$path|DCSettingIndex")
 }
 
 function Get-OrbitOptionalFeatureSafe {
@@ -176,8 +196,18 @@ function Save-OrbitDebloatSystemBackup {
         $hibernation = [bool]($null -ne $power -and [int]$power.HibernateEnabled -eq 1)
     }
 
+    # Some switches are just an empty key, so undoing them means removing the key again.
+    # Record the topmost key that is missing now; nothing is recorded if it all exists.
+    $newKey = $null
+    if ($Definition.EmptyKey) {
+        $full = Join-Path $Definition.EmptyKey.Root $Definition.EmptyKey.Sub
+        if (!(Test-Path -LiteralPath $Definition.EmptyKey.Root)) { $newKey = [string]$Definition.EmptyKey.Root }
+        elseif (!(Test-Path -LiteralPath $full)) { $newKey = $full }
+    }
+
     [pscustomobject]@{
         Created = (Get-Date).ToString('o')
+        NewKey = $newKey
         Services = @($services)
         Tasks = @($tasks)
         Features = @($features)
@@ -191,9 +221,8 @@ function Invoke-OrbitDebloatOption {
     $backupName = if ($Definition.Backup) { [string]$Definition.Backup } else { "debloat-$Option" }
     $registryValues = @(@($Definition.Registry) | Where-Object { $_ } | ForEach-Object { "$($_.Path)|$($_.Name)" })
     $registryValues += @($Definition.ExtraBackupValues | Where-Object { $_ })
-    if ($Definition.UsbSelectiveSuspend) { $registryValues += Get-OrbitUsbSuspendRegistryEntries }
     if ($registryValues.Count -gt 0) { Save-OrbitSettingBackup -Name $backupName -Values $registryValues }
-    if ($Definition.Services -or $Definition.Tasks -or $Definition.Features -or $Definition.Hibernation) {
+    if ($Definition.Services -or $Definition.Tasks -or $Definition.Features -or $Definition.Hibernation -or $Definition.EmptyKey) {
         Save-OrbitDebloatSystemBackup -Option $Option -Definition $Definition
     }
 
@@ -207,10 +236,16 @@ function Invoke-OrbitDebloatOption {
             New-ItemProperty -LiteralPath $entry.Path -Name $entry.Name -Value $entry.Value -PropertyType $entry.Type -Force -ErrorAction Stop | Out-Null
         }
     }
+    if ($Definition.EmptyKey) {
+        $full = Join-Path $Definition.EmptyKey.Root $Definition.EmptyKey.Sub
+        if (!(Test-Path -LiteralPath $full)) {
+            Confirm-OrbitRegKey -Path $full
+            Set-Item -LiteralPath $full -Value '' -ErrorAction Stop
+        }
+    }
     if ($Definition.UsbSelectiveSuspend) {
-        & powercfg /setacvalueindex SCHEME_CURRENT 2a737441-1930-4402-8d77-b2bebba308a3 48e6b7a6-50f5-4782-a5d4-53bb8f07e226 0 2>$null | Out-Null
-        & powercfg /setdcvalueindex SCHEME_CURRENT 2a737441-1930-4402-8d77-b2bebba308a3 48e6b7a6-50f5-4782-a5d4-53bb8f07e226 0 2>$null | Out-Null
-        & powercfg /setactive SCHEME_CURRENT 2>$null | Out-Null
+        $usb = '2a737441-1930-4402-8d77-b2bebba308a3'; $suspend = '48e6b7a6-50f5-4782-a5d4-53bb8f07e226'
+        Enable-OrbitPowerSwitch 'debloat-usb' @((New-OrbitPowerValue $usb $suspend 0 'AC'), (New-OrbitPowerValue $usb $suspend 0 'DC'))
     }
     foreach ($name in @($Definition.Services)) {
         if (!$name -or !(Get-Service -Name $name -ErrorAction SilentlyContinue)) { continue }
@@ -272,12 +307,30 @@ function Restore-OrbitDebloatOption {
     param([string]$Option, $Definition)
 
     $backupName = if ($Definition.Backup) { [string]$Definition.Backup } else { "debloat-$Option" }
-    $restoredSomething = [bool](Restore-OrbitSettingBackup -Name $backupName)
-    if ($Definition.UsbSelectiveSuspend -and $restoredSomething) { & powercfg /setactive SCHEME_CURRENT 2>$null | Out-Null }
+    $restoredSomething = $false
+    if ($Definition.UsbSelectiveSuspend) {
+        $restoredSomething = Restore-OrbitPowerSwitch 'debloat-usb'
+        $oldFile = Get-OrbitSettingBackupPath -Name $backupName
+        if (!$restoredSomething -and (Test-Path -LiteralPath $oldFile)) {
+            # Backup from an older build: its registry values cannot be written back, so use the Windows default (on).
+            foreach ($verb in '/setacvalueindex', '/setdcvalueindex') { & powercfg $verb SCHEME_CURRENT 2a737441-1930-4402-8d77-b2bebba308a3 48e6b7a6-50f5-4782-a5d4-53bb8f07e226 1 2>$null | Out-Null }
+            & powercfg /setactive SCHEME_CURRENT 2>$null | Out-Null
+            Remove-Item -LiteralPath $oldFile -Force
+            $restoredSomething = $true
+        }
+    }
+    if (Restore-OrbitSettingBackup -Name $backupName) { $restoredSomething = $true }
 
     $systemFile = Get-OrbitSettingBackupPath -Name "debloat-$Option-system"
     if (Test-Path -LiteralPath $systemFile) {
         $saved = Get-Content -LiteralPath $systemFile -Raw | ConvertFrom-Json
+        if ($Definition.EmptyKey -and $saved.NewKey) {
+            $full = Join-Path $Definition.EmptyKey.Root $Definition.EmptyKey.Sub
+            # Only ever remove a key this option itself created.
+            if ([string]$saved.NewKey -in @([string]$Definition.EmptyKey.Root, $full) -and (Test-Path -LiteralPath $saved.NewKey)) {
+                Remove-Item -LiteralPath $saved.NewKey -Recurse -Force -ErrorAction Stop
+            }
+        }
         foreach ($service in @($saved.Services)) {
             if (!$service -or !(Get-Service -Name $service.Name -ErrorAction SilentlyContinue)) { continue }
             if ([string]$service.StartType -in @('Automatic', 'Manual', 'Disabled')) {

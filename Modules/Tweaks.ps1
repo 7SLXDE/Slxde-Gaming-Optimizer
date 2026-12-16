@@ -125,8 +125,9 @@ function Disable-MouseAcceleration {
         New-ItemProperty -Path "HKCU:\Control Panel\Mouse" -Name "MouseThreshold1" -Value "0" -PropertyType String -Force | Out-Null
         New-ItemProperty -Path "HKCU:\Control Panel\Mouse" -Name "MouseThreshold2" -Value "0" -PropertyType String -Force | Out-Null
 
+        Update-OrbitLiveSetting 'mouse-acceleration'
         Write-Log "Mouse acceleration disabled"
-        return "Success"
+        return "Success - mouse acceleration is off."
     }
     catch {
         Write-Log "Failed to disable mouse acceleration: $($_.Exception.Message)" "ERROR"

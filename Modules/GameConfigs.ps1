@@ -701,10 +701,17 @@ function Set-SlxdeCodExistingKey {
         [Parameter(Mandatory=$true)][string]$Value
     )
     $Changed = 0
+    # 'Name' updates every variant of a key; 'Name@1' updates only that variant.
     $Escaped = [regex]::Escape($KeyPrefix)
+    $Pattern = if ($KeyPrefix -match '@\d+$') { "^\s*$Escaped(?!\d).*?=" } else { "^\s*$Escaped@.*?=" }
     for ($i = 0; $i -lt $Lines.Count; $i++) {
         $Line = [string]$Lines[$i]
-        if ($Line -notmatch "^\s*$Escaped@.*?=") { continue }
+        if ($Line -notmatch $Pattern) { continue }
+        # The game lists the values it accepts after "one of". Never write one it does not offer.
+        if ($Line -match '//\s*one of\s+(.+)$') {
+            $Allowed = @($Matches[1] -split ',' | ForEach-Object { $_.Trim() })
+            if ($Allowed -notcontains $Value) { continue }
+        }
         $Comment = if ($Line -match '(//.*)$') { ' ' + $Matches[1].Trim() } else { '' }
         $Left = ($Line -split '=', 2)[0].TrimEnd()
         $Lines[$i] = "$Left = $Value$Comment"
@@ -712,6 +719,30 @@ function Set-SlxdeCodExistingKey {
         $Changed++
     }
     return $Changed
+}
+
+# Keep the game's render workers on one group of fast cores: one CCD on 12/16-core Ryzen,
+# the P-cores on Intel hybrid CPUs, otherwise every core bar one. Never more than 7.
+function Get-OrbitCodWorkerCount {
+    param([string]$CpuName, [int]$Cores, [int]$Threads)
+    if ($Cores -lt 1) { return $null }
+    $Fast = $Cores
+    if ($CpuName -match '(?i)ryzen' -and $Cores -gt 8) {
+        $Fast = [Math]::Floor($Cores / 2)
+    }
+    elseif ($CpuName -match '(?i)ultra\s+([3579])\s+(?:processor\s+)?2\d{2}([a-z]*)') {
+        # Core Ultra 200 has no Hyper-Threading, so the P-core count cannot be worked out from threads.
+        $Tier = [int]$Matches[1]; $Suffix = $Matches[2].ToUpperInvariant()
+        $Fast = if ($Suffix -eq 'V') { 4 } elseif ($Suffix -eq 'U') { 2 }
+            elseif ($Suffix -eq 'H') { if ($Tier -ge 7) { 6 } else { 4 } }
+            elseif ($Tier -ge 7) { 8 } else { 6 }
+    }
+    elseif ($CpuName -match '(?i)i[3579]-1[234]\d{2,3}|ultra\s+[3579]') {
+        # Only P-cores have two threads, so threads minus cores is the P-core count.
+        $Fast = if ($Threads -gt $Cores) { $Threads - $Cores } else { [Math]::Floor($Cores / 2) }
+    }
+    $Fast = [Math]::Min($Fast, $Cores)
+    return [int][Math]::Min(7, [Math]::Max(1, $Fast - 1))
 }
 
 function Invoke-OrbitInternalCodMw4Config {
@@ -738,16 +769,50 @@ function Invoke-OrbitInternalCodMw4Config {
             'WaterWaveWetness' = 'false'; 'ReflectionProbeHalfResolution' = 'true'; 'EnableVelocityBasedBlur' = 'false'
             'CinematicEmissive' = 'false'; 'PersistentDamageLayer' = 'false'
             'VRS' = 'true'; 'GPUUploadHeaps' = 'false'; 'SkipIntro' = 'true'; 'SkipSeasonIntroVideo' = 'true'
+            'SkipSeasonVideo' = 'true'; 'DeferredPhysics' = 'Low Quality'; 'ShadingQuality' = 'Low'; 'SubdivisionLevel' = '0'
+            'SMAAFilmicAlphaStrength' = '0.000000'; 'ReflectionProbeRelighting' = '1'; 'CorpsesCullingThreshold' = '0.500000'
+            'BloodLimit' = 'true'; 'BloodLimitInterval' = '2000'; 'EnableOfflineGameUpdater' = 'false'
+            'FSRFrameInterpolation' = 'false'; 'DLSSFrameGeneration' = 'false'; 'IntelXeFG' = 'false'
+            'MaxFpsInMenu' = '120'; 'MaxFpsOutOfFocus' = '30'; 'SustainabilityMenuSceneResolution' = 'min'
+            'SustainabilityReduceQualityIdle@0' = 'full'; 'SustainabilityReduceQualityIdle@1' = '30 seconds'
+            # Otherwise the cloud copy can overwrite this profile at the next launch.
+            'ConfigCloudStorageEnabled' = 'false'
         }
 
         $GpuName = [string](Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue |
             Sort-Object AdapterRAM -Descending | Select-Object -First 1 -ExpandProperty Name)
-        if ($GpuName -match '(?i)nvidia') { $Settings['NvidiaReflex'] = 'Enabled' }
+        # The game records the card it renders on. Prefer that on PCs with two graphics chips.
+        $ConfigText = [IO.File]::ReadAllText($Paths[0])
+        if ($ConfigText -match '(?m)^\s*GPUName@[^=]*=[ \t]*([^\r\n/]+)') {
+            $Recorded = $Matches[1].Trim()
+            if ($Recorded -match '(?i)nvidia|geforce|amd|radeon|intel') { $GpuName = $Recorded }
+        }
 
-        $PhysicalCores = [int]((Get-CimInstance Win32_Processor -ErrorAction SilentlyContinue |
-            Measure-Object -Property NumberOfCores -Sum).Sum)
-        $WorkerCount = if ($PhysicalCores -gt 1) { [Math]::Min(7, [Math]::Max(1, $PhysicalCores - 1)) } else { 1 }
-        # Preserve the game's renderer worker allocation.
+        $UpscalerNote = 'Your upscaler was left as it is.'
+        if ($GpuName -match '(?i)nvidia|geforce') { $Settings['NvidiaReflex'] = 'Enabled' }
+        if ($GpuName -match '(?i)\bRTX\b') {
+            $Settings['AMDFidelityFX'] = 'Off'
+            $Settings['AATechniquePreferredMP'] = 'DLSS'
+            $Settings['DLSSPerfModeMP'] = 'Maximum Performance'
+            $UpscalerNote = 'DLSS was set to Performance for your NVIDIA RTX card.'
+        }
+        elseif ($GpuName -match '(?i)amd|radeon') {
+            $Settings['AMDFidelityFX'] = 'FSR 3'
+            $FsrName = 'FSR 3'
+            # The game only lists FSR 4 on cards that can run it.
+            if ($ConfigText -match '(?m)^\s*AMDFidelityFX@1;[^\r\n]*FSR 4') {
+                $Settings['AMDFidelityFX@1'] = 'FSR 4'
+                $FsrName = 'FSR 4'
+            }
+            $Settings['AATechniquePreferredMP'] = 'FSR AA'
+            $Settings['AMDSuperResolution2Quality'] = 'Maximum Performance'
+            $Settings['AMDSuperResolutionQuality'] = 'Maximum Performance'
+            $UpscalerNote = "$FsrName was set to Performance for your AMD card."
+        }
+
+        $Cpu = Get-CimInstance Win32_Processor -ErrorAction SilentlyContinue | Select-Object -First 1
+        $WorkerCount = Get-OrbitCodWorkerCount -CpuName ([string]$Cpu.Name) -Cores ([int]$Cpu.NumberOfCores) -Threads ([int]$Cpu.NumberOfLogicalProcessors)
+        if ($WorkerCount) { $Settings['RendererWorkerCount'] = [string]$WorkerCount }
 
         $Backups = [System.Collections.Generic.List[string]]::new()
         $Applied = [System.Collections.Generic.List[string]]::new()
@@ -771,7 +836,7 @@ function Invoke-OrbitInternalCodMw4Config {
         }
 
         Write-Log "Applied Modern Warfare 4 competitive config to $($Applied.Count) file(s)"
-        return "Call of Duty: Modern Warfare 4 competitive config applied.`n`nApplied:`n$($Applied -join "`n")`n`nBackups:`n$($Backups -join "`n")`n`nHeavy shadows, reflections, volumetrics, blur, streaming and cosmetic effects were reduced. Renderer worker allocation was preserved. Resolution, render scale, upscaler, VRAM target, controls and audio were preserved."
+        return "Call of Duty: Modern Warfare 4 competitive config applied.`n`nApplied:`n$($Applied -join "`n")`n`nBackups:`n$($Backups -join "`n")`n`nShadows, reflections, volumetrics, blur, streaming and cosmetic effects were lowered, and frame generation is off. Render threads were set to $WorkerCount for your CPU. $UpscalerNote In-game settings cloud sync is off so it can't undo this profile. Resolution, render scale, VRAM target, controls and audio were not changed."
     }
     catch { return "Failed: $($_.Exception.Message)" }
 }

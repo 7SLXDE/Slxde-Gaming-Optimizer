@@ -50,7 +50,8 @@ function Get-OrbitSupportedAdapterValue {
     $valid = @($Property.ValidDisplayValues | ForEach-Object { [string]$_ } | Where-Object { $_ })
     if ($valid.Count -eq 0) { return $PreferredValues | Select-Object -First 1 }
     foreach ($preferred in $PreferredValues) {
-        $match = $valid | Where-Object { $_ -ieq $preferred } | Select-Object -First 1
+        # Intel numbers its options ("5. Highest"), so compare without the number.
+        $match = $valid | Where-Object { $_ -ieq $preferred -or ($_ -replace '^\d+\.\s+', '') -ieq $preferred } | Select-Object -First 1
         if ($match) { return $match }
     }
     return $null

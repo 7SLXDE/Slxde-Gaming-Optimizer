@@ -8,9 +8,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>OrbitTune</AssemblyName>
     <RootNamespace>SlxdeOptimizer.App</RootNamespace>
-    <Version>0.23.3.78</Version>
-    <AssemblyVersion>0.23.3.78</AssemblyVersion>
-    <FileVersion>0.23.3.78</FileVersion>
+    <Version>0.23.3.79</Version>
+    <AssemblyVersion>0.23.3.79</AssemblyVersion>
+    <FileVersion>0.23.3.79</FileVersion>
     <Product>Orbit Tune</Product>
     <Company>Orbit Tune</Company>
     <Description>Competitive Windows gaming optimisation utility</Description>
@@ -39,6 +39,25 @@
     </Content>
     <Content Include="..\..\Tools\AMD\**\*">
       <Link>Tools\AMD\%(RecursiveDir)%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+      <CopyToPublishDirectory>Always</CopyToPublishDirectory>
+      <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+    </Content>
+  </ItemGroup>
+
+  <!-- Taskbar battery display: a small separate program that runs without administrator rights.
+       Built with the C# compiler that is part of Windows, so it needs no extra runtime. -->
+  <PropertyGroup>
+    <BatteryHelperExe>$(MSBuildProjectDirectory)\obj\battery\OrbitTune.Battery.exe</BatteryHelperExe>
+    <BatteryHelperSource>$(MSBuildProjectDirectory)\..\..\Native\TaskbarBattery</BatteryHelperSource>
+  </PropertyGroup>
+  <Target Name="BuildTaskbarBattery" BeforeTargets="AssignTargetPaths" Inputs="$(BatteryHelperSource)\TaskbarBattery.cs;$(BatteryHelperSource)\app.manifest" Outputs="$(BatteryHelperExe)">
+    <MakeDir Directories="$(MSBuildProjectDirectory)\obj\battery" />
+    <Exec Command="&quot;$(WINDIR)\Microsoft.NET\Framework64\v4.0.30319\csc.exe&quot; /nologo /target:winexe /optimize+ /platform:x64 /codepage:65001 &quot;/win32manifest:$(BatteryHelperSource)\app.manifest&quot; &quot;/win32icon:$(MSBuildProjectDirectory)\Assets\Brand\orbit_tune.ico&quot; /r:System.Web.Extensions.dll &quot;/out:$(BatteryHelperExe)&quot; &quot;$(BatteryHelperSource)\TaskbarBattery.cs&quot;" />
+  </Target>
+  <ItemGroup>
+    <Content Include="$(BatteryHelperExe)">
+      <Link>Tools\Battery\OrbitTune.Battery.exe</Link>
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
       <CopyToPublishDirectory>Always</CopyToPublishDirectory>
       <ExcludeFromSingleFile>true</ExcludeFromSingleFile>

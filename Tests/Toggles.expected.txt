@@ -1,0 +1,217 @@
+[Enable Game Mode]
+  HKCU:\Software\Microsoft\GameBar|AutoGameModeEnabled: (not set) -> DWord:1
+[Disable Game Bar capture]
+  HKCU:\Software\Microsoft\Windows\CurrentVersion\GameDVR|AppCaptureEnabled: (not set) -> DWord:0
+  HKCU:\System\GameConfigStore|GameDVR_Enabled: (not set) -> DWord:0
+[Windowed optimisations]
+  HKCU:\Software\Microsoft\DirectX\UserGpuPreferences|DirectXUserGlobalSettings: (not set) -> String:SwapEffectUpgradeEnable=1;
+[Full shutdown mode]
+  HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Power|HiberbootEnabled: (not set) -> DWord:0
+[Disable CPU Power Throttling]
+  HKLM:\SYSTEM\CurrentControlSet\Control\Power\PowerThrottling|PowerThrottlingOff: (not set) -> DWord:1
+[CPU Boost Mode]
+  power 11111111-2222-3333-4444-555555555555|54533251-82be-4824-96c1-47b60b740d00|be337238-0d82-4146-a960-4f3749d470c7|AC: 1 -> 2
+[Prioritise Games & Apps]
+  HKLM:\SYSTEM\CurrentControlSet\Control\PriorityControl|Win32PrioritySeparation: (not set) -> DWord:38
+[Windows Balanced plan]
+  power plan: My plan -> Balanced
+[Orbit performance plan]
+  power plan: My plan -> Optimal Power Plan
+  active plan USBSELECTIVE: 1 -> 0
+  active plan ASPM: 2 -> 0
+[Stop drives sleeping]
+  power 381b4222-f694-41f0-9685-ff5bb260df2e|0012ee47-9041-4b5d-9b77-535fba8b1442|6738e2c4-e8a5-4a42-b16a-e040e769756e|AC: 1200 -> 0
+  power 381b4222-f694-41f0-9685-ff5bb260df2e|0012ee47-9041-4b5d-9b77-535fba8b1442|0b2d69d7-a2a1-449c-9680-f91c70521c60|AC: 3 -> 0
+  power 11111111-2222-3333-4444-555555555555|0012ee47-9041-4b5d-9b77-535fba8b1442|6738e2c4-e8a5-4a42-b16a-e040e769756e|AC: 1200 -> 0
+  power 11111111-2222-3333-4444-555555555555|0012ee47-9041-4b5d-9b77-535fba8b1442|0b2d69d7-a2a1-449c-9680-f91c70521c60|AC: 3 -> 0
+[Disable PCIe power saving]
+  power 381b4222-f694-41f0-9685-ff5bb260df2e|501a4d13-42af-4429-9fd1-a8218c268e20|ee12f906-d277-404b-b6da-e5fa1a576df5|AC: 2 -> 0
+  power 11111111-2222-3333-4444-555555555555|501a4d13-42af-4429-9fd1-a8218c268e20|ee12f906-d277-404b-b6da-e5fa1a576df5|AC: 2 -> 0
+[Disable Windows Telemetry]
+  HKLM:\SYSTEM\CurrentControlSet\Services\DiagTrack|Start: DWord:2 -> DWord:4
+  service DiagTrack: Running -> Stopped
+[Disable transparency effects]
+  HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize|EnableTransparency: (not set) -> DWord:0
+  applied straight away: transparency
+[Disable taskbar animations]
+  HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced|TaskbarAnimations: (not set) -> DWord:0
+  applied straight away: taskbar-animations
+[Disable minimise / maximise animations]
+  HKCU:\Control Panel\Desktop\WindowMetrics|MinAnimate: String:1 -> String:0
+  applied straight away: minimise-animations
+[Disable Aero Peek]
+  HKCU:\Software\Microsoft\Windows\DWM|EnableAeroPeek: (not set) -> DWord:0
+  applied straight away: aero-peek
+[Enable HAGS]
+  HKLM:\SYSTEM\CurrentControlSet\Control\GraphicsDrivers|HwSchMode: (not set) -> DWord:2
+[High-resolution timer]
+  HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\kernel|GlobalTimerResolutionRequests: (not set) -> DWord:1
+[Restrict background apps]
+  HKCU:\Software\Microsoft\Windows\CurrentVersion\BackgroundAccessApplications\Microsoft.BingWeather_8wekyb3d8bbwe|Disabled: (not set) -> DWord:1
+  HKCU:\Software\Microsoft\Windows\CurrentVersion\BackgroundAccessApplications\Microsoft.BingWeather_8wekyb3d8bbwe|DisabledByUser: (not set) -> DWord:1
+[Block driver replacement]
+  HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate|ExcludeWUDriversInQualityUpdate: (not set) -> DWord:1
+[Prevent signed-in restarts]
+  HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU|NoAutoRebootWithLoggedOnUsers: (not set) -> DWord:1
+  HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU|AUPowerManagement: (not set) -> DWord:0
+[Windows Update Sharing]
+  HKLM:\SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization|DODownloadMode: (not set) -> DWord:0
+[GPU MSI mode]
+  HKLM:\SYSTEM\CurrentControlSet\Enum\PCI\VEN_1002&DEV_7550\6&1\Device Parameters\Interrupt Management\Affinity Policy|DevicePriority: (not set) -> DWord:3
+  HKLM:\SYSTEM\CurrentControlSet\Enum\PCI\VEN_1002&DEV_7550\6&1\Device Parameters\Interrupt Management\MessageSignaledInterruptProperties|MSISupported: (not set) -> DWord:1
+[Disable Nagle's algorithm]
+  HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\{AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE}|TcpAckFrequency: (not set) -> DWord:1
+  HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\{AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE}|TCPNoDelay: (not set) -> DWord:1
+[Disable packet coalescing]
+  net Rsc4: True -> False
+  net Uro: enabled -> disabled
+[Network Adapter Optimiser]
+  adapter Energy Efficient Ethernet: Enabled -> Disabled
+  adapter Green Ethernet: Enabled -> Disabled
+  adapter Wake on Magic Packet: Enabled -> Disabled
+  adapter power AllowComputerToTurnOffDevice: Enabled -> Disabled
+  adapter power D0PacketCoalescing: Enabled -> Disabled
+  adapter power DeviceSleepOnDisconnect: Enabled -> Disabled
+  adapter power NSOffload: Enabled -> Disabled
+  adapter power RsnRekeyOffload: Enabled -> Disabled
+  adapter power SelectiveSuspend: Enabled -> Disabled
+  adapter power WakeOnMagicPacket: Enabled -> Disabled
+  adapter power WakeOnPattern: Enabled -> Disabled
+[Wi-Fi Gaming Profile]
+  adapter Transmit Power: 3. Medium -> 5. Highest
+  adapter Roaming Aggressiveness: 3. Medium -> 1. Lowest
+  adapter MIMO Power Save Mode: Auto SMPS -> No SMPS
+  adapter U-APSD support: Enabled -> Disabled
+[Optimise DNS]
+  net Dns: 192.168.1.1 -> 1.1.1.1,1.0.0.1
+[Low-latency adapter profile]
+  adapter Interrupt Moderation: Enabled -> Disabled
+  adapter Flow Control: Rx & Tx Enabled -> Disabled
+  net Rss: False -> True
+[Bufferbloat mode]
+  net Window: normal -> highlyrestricted
+[Disable USB power saving]
+  power 11111111-2222-3333-4444-555555555555|2a737441-1930-4402-8d77-b2bebba308a3|48e6b7a6-50f5-4782-a5d4-53bb8f07e226|AC: 1 -> 0
+  power 11111111-2222-3333-4444-555555555555|2a737441-1930-4402-8d77-b2bebba308a3|48e6b7a6-50f5-4782-a5d4-53bb8f07e226|DC: 1 -> 0
+  usb USB\A: True -> False
+[Disable mouse acceleration]
+  HKCU:\Control Panel\Mouse|MouseSpeed: String:1 -> String:0
+  HKCU:\Control Panel\Mouse|MouseThreshold1: String:6 -> String:0
+  HKCU:\Control Panel\Mouse|MouseThreshold2: String:10 -> String:0
+  applied straight away: mouse-acceleration
+[Input responsiveness]
+  HKCU:\Control Panel\Mouse|MouseHoverTime: String:400 -> String:10
+  applied straight away: input-responsiveness
+[Disable accessibility popups]
+  HKCU:\Control Panel\Accessibility\Keyboard Response|Flags: (not set) -> String:122
+  HKCU:\Control Panel\Accessibility\StickyKeys|Flags: (not set) -> String:506
+  HKCU:\Control Panel\Accessibility\ToggleKeys|Flags: (not set) -> String:58
+  applied straight away: sticky-key-prompts
+[Faster key repeat]
+  HKCU:\Control Panel\Keyboard|KeyboardSpeed: String:20 -> String:31
+  applied straight away: keyboard-repeat
+[Disable audio ducking]
+  HKCU:\Software\Microsoft\Multimedia\Audio|UserDuckingPreference: (not set) -> DWord:3
+[Right-click End Task]
+  HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\TaskbarDeveloperSettings|TaskbarEndTask: (not set) -> DWord:1
+[Explorer opens This PC]
+  HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced|LaunchTo: (not set) -> DWord:1
+[Reduce menu delay]
+  HKCU:\Control Panel\Desktop|MenuShowDelay: String:400 -> String:50
+  applied straight away: menu-delay
+[Disable startup app delay]
+  HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Serialize|StartupDelayInMSec: (not set) -> DWord:0
+[Show Explorer full path]
+  HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\CabinetState|FullPath: (not set) -> DWord:1
+  applied straight away: explorer-full-path
+[Show file extensions]
+  HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced|HideFileExt: (not set) -> DWord:0
+  applied straight away: file-extensions
+[Show hidden files]
+  HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced|Hidden: (not set) -> DWord:1
+  applied straight away: hidden-files
+[Disable search highlights]
+  HKCU:\Software\Microsoft\Windows\CurrentVersion\SearchSettings|IsDynamicSearchBoxEnabled: (not set) -> DWord:0
+  HKLM:\SOFTWARE\Policies\Microsoft\Windows\Windows Search|EnableDynamicContentInWSB: (not set) -> DWord:0
+[Disable tailored experiences]
+  HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager|SubscribedContent-338393Enabled: (not set) -> DWord:0
+  HKCU:\Software\Microsoft\Windows\CurrentVersion\Privacy|TailoredExperiencesWithDiagnosticDataEnabled: (not set) -> DWord:0
+[Disable feedback prompts]
+  HKCU:\Software\Microsoft\Siuf\Rules|NumberOfSIUFInPeriod: (not set) -> DWord:0
+  HKLM:\SOFTWARE\Policies\Microsoft\Windows\DataCollection|DoNotShowFeedbackNotifications: (not set) -> DWord:1
+[Opt out of Windows CEIP]
+  HKLM:\SOFTWARE\Policies\Microsoft\SQMClient\Windows|CEIPEnable: (not set) -> DWord:0
+[Stop inking and typing data sharing]
+  HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\TextInput|AllowLinguisticDataCollection: (not set) -> DWord:0
+[Disable launcher auto-start]
+  HKCU:\Software\Microsoft\Windows\CurrentVersion\Run|Steam: String:"C:\Steam.exe" -> (not set)
+  HKCU:\Software\Microsoft\Windows\CurrentVersion\Run|OneDrive: String:"C:\OneDrive.exe" -> (not set)
+[Disable Bluetooth Services]
+  HKLM:\SYSTEM\CurrentControlSet\Services\BTAGService|Start: DWord:3 -> DWord:4
+  HKLM:\SYSTEM\CurrentControlSet\Services\bthserv|Start: DWord:3 -> DWord:4
+  service bthserv: Running -> Stopped
+  service BTAGService: Running -> Stopped
+  service BluetoothUserService_1: Running -> Stopped
+[Disable Printing Services]
+  HKLM:\SYSTEM\CurrentControlSet\Services\Spooler|Start: DWord:2 -> DWord:4
+  service Spooler: Running -> Stopped
+[Disable AMD Recording / DVR]
+  HKCU:\Software\AMD\DVR|DvrEnabled: (not set) -> DWord:0
+  HKCU:\Software\AMD\DVR|HotkeysDisabled: (not set) -> DWord:1
+  HKLM:\SOFTWARE\AMD\DVR|DvrEnabled: (not set) -> DWord:0
+[Disable Radeon Overlay]
+  HKCU:\Software\AMD\CN\Performance|MetricsOverlayState: (not set) -> DWord:0
+  HKCU:\Software\AMD\DVR|ShowRSOverlay: (not set) -> String:false
+[App: Adobe]
+  HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run|Adobe Creative Cloud: ExpandString:%ProgramFiles%\Adobe Creative Cloud.exe -> (not set)
+[App: Brave]
+  HKCU:\Software\Policies\BraveSoftware\Brave|BackgroundModeEnabled: (not set) -> DWord:0
+  HKCU:\Software\Policies\BraveSoftware\Brave|MetricsReportingEnabled: (not set) -> DWord:0
+  HKCU:\Software\Policies\BraveSoftware\Brave|BraveRewardsDisabled: (not set) -> DWord:1
+  HKCU:\Software\Policies\BraveSoftware\Brave|BraveWalletDisabled: (not set) -> DWord:1
+  HKCU:\Software\Policies\BraveSoftware\Brave|BraveVPNDisabled: (not set) -> DWord:1
+[App: Discord]
+  HKCU:\Software\Microsoft\Windows\CurrentVersion\Run|Discord: String:"C:\Discord.exe" -> (not set)
+  program Discord: Normal -> BelowNormal
+[App: Firefox]
+  HKCU:\Software\Microsoft\Windows\CurrentVersion\Run|Mozilla-Firefox-308046B0AF4A39CB: String:"C:\Mozilla-Firefox-308046B0AF4A39CB.exe" -> (not set)
+[App: Chrome]
+  HKCU:\Software\Policies\Google\Chrome|BackgroundModeEnabled: (not set) -> DWord:0
+  HKCU:\Software\Policies\Google\Chrome|MetricsReportingEnabled: (not set) -> DWord:0
+[App: Edge]
+  HKCU:\Software\Policies\Microsoft\Edge|BackgroundModeEnabled: (not set) -> DWord:0
+  HKCU:\Software\Policies\Microsoft\Edge|StartupBoostEnabled: (not set) -> DWord:0
+  HKCU:\Software\Policies\Microsoft\Edge|HubsSidebarEnabled: (not set) -> DWord:0
+  HKCU:\Software\Policies\Microsoft\Edge|DiagnosticData: (not set) -> DWord:0
+[App: Obs]
+  OBS global.ini: [General] / Pre19Defaults=false / [Video] / Renderer=Direct3D 11 -> [General] / ProcessPriority=BelowNormal / Pre19Defaults=false / [Video] / Renderer=Direct3D 11
+[App: Browsers]
+  HKCU:\Software\Policies\BraveSoftware\Brave|BackgroundModeEnabled: (not set) -> DWord:0
+  HKCU:\Software\Policies\Google\Chrome|BackgroundModeEnabled: (not set) -> DWord:0
+  HKCU:\Software\Policies\Microsoft\Edge|BackgroundModeEnabled: (not set) -> DWord:0
+  HKCU:\Software\Policies\Microsoft\Edge|StartupBoostEnabled: (not set) -> DWord:0
+[App: Steam]
+  HKCU:\Software\Microsoft\Windows\CurrentVersion\Run|Steam: String:"C:\Steam.exe" -> (not set)
+[App: Streamlabs]
+  HKCU:\Software\Microsoft\Windows\CurrentVersion\Run|Streamlabs Desktop: String:"C:\Streamlabs Desktop.exe" -> (not set)
+[App: LogitechGHub]
+  HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run|LGHUB: ExpandString:%ProgramFiles%\LGHUB.exe -> (not set)
+  program lghub: Normal -> (not set)
+[App: RazerSynapse]
+  HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run|Razer Synapse: ExpandString:%ProgramFiles%\Razer Synapse.exe -> (not set)
+  program RazerCentral: Normal -> (not set)
+[App: CorsairIcue]
+  HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run|iCUE: ExpandString:%ProgramFiles%\iCUE.exe -> (not set)
+  program iCUE: Normal -> (not set)
+[App: SteelSeriesGg]
+  HKCU:\Software\Microsoft\Windows\CurrentVersion\Run|SteelSeriesGG: String:"C:\SteelSeriesGG.exe" -> (not set)
+  program SteelSeriesGG: Normal -> (not set)
+[App: Spotify]
+  HKCU:\Software\Microsoft\Windows\CurrentVersion\Run|Spotify: String:"C:\Spotify.exe" -> (not set)
+  program Spotify: Normal -> BelowNormal
+[App: CaptureApps]
+  HKCU:\Software\Microsoft\Windows\CurrentVersion\Run|Medal: String:"C:\Medal.exe" -> (not set)
+  program Medal: Normal -> (not set)
+[App: WallpaperEngine]
+  HKCU:\Software\Microsoft\Windows\CurrentVersion\Run|WallpaperEngine: String:"C:\WallpaperEngine.exe" -> (not set)
+  program wallpaper64: Normal -> (not set)

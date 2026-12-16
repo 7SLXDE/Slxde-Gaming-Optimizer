@@ -25,7 +25,7 @@ try {
       @('League of Legends','Riot Games/League of Legends/Config/game.cfg','Apply-GuiLeagueConfig',"[Performance]`nShadowsEnabled=1`nWaitForVerticalSync=1`nUnknownOrbitTest=KeepMe`n"),
       @('Halo Infinite','HaloInfinite/Settings/SpecControlSettings.json','Apply-GuiHaloInfiniteConfig','{"shadow_quality":{"value":3},"UnknownOrbitTest":{"value":"KeepMe"}}'),
       @('Minecraft Java','.minecraft/options.txt','Apply-GuiMinecraftJavaConfig',"graphicsMode:2`nrenderDistance:20`nenableVsync:true`nmouseSensitivity:0.37`nUnknownOrbitTest:KeepMe`n"),
-      @('Call of Duty Modern Warfare 4','Activision/Call of Duty/playersBeta/s.1.0.cod26.txt','Apply-GuiCodMw4Config',"ShadowQuality@0;1 = High`nRendererWorkerCount@0;1 = 11`nUnknownOrbitTest@0;1 = KeepMe`n"),
+      @('Call of Duty Modern Warfare 4','Activision/Call of Duty/playersBeta/s.1.0.cod26.txt','Apply-GuiCodMw4Config',"ShadowQuality@0;1 = High // one of Very_Low, Low, Medium, High, Very_High`nRendererWorkerCount@0;1 = 11 // -1 to 16`nSustainabilityReduceQualityIdle@0;1 = off // one of off, min, full`nSustainabilityReduceQualityIdle@1;2 = off // one of off, 10 minutes, 5 minutes, 1 minute, 30 seconds`nAMDFidelityFX@1;1 = Off // one of Off, CAS, FSR 3, FSR 4`nAATechniquePreferredMP@0;1 = SMAA // one of SMAA, DLSS, XeSS, FSR AA`nDLSSPerfModeMP@0;1 = Maximum Quality // one of Maximum Performance, Balanced, Maximum Quality`nTessellation@0;1 = 2_All // one of 1_Near, 2_All`nVolume@0;1 = 0.500000 // 0.000000 to 1.000000`nGPUName@0;1 = Test GPU`nUnknownOrbitTest@0;1 = KeepMe`n"),
       @('COD BO7','Activision/Call of Duty/players/s.1.0.cod25.txt0','Apply-GuiCodBo7Config',"GraphicsQuality@0;1 = High`nTextureQuality@0;1 = 1`nTerrainQuality@0;1 = High`nShadowQuality@0;1 = High`nGPUUploadHeaps@0;1 = true`nRendererWorkerCount@0;1 = 11`nUnknownOrbitTest@0;1 = KeepMe`n"),
       @('EA SPORTS FC 27','EA SPORTS FC 27/fcsetup.ini','Apply-GuiFc27Config',"RESOLUTIONWIDTH = 2560`nRESOLUTIONHEIGHT = 1440`nREFRESH_RATE = 165`nMAX_FRAME_RATE = 162`nWAITFORVSYNC = 1`nMSAA_LEVEL = 2`nSTRAND_BASED_HAIR = 1`nCROWD_QUALITY = 3`nGRASS_QUALITY = 3`nMOTION_BLUR = 1`nCLOTH_QUALITY = 3`nDYNAMIC_AO_QUALITY = 3`nUnknownOrbitTest = KeepMe`n")
     )
@@ -34,7 +34,14 @@ try {
       Check ($Result -notmatch 'Failed|not found|Nothing was changed') "$($Case[0]): $Result"
       $Text=[IO.File]::ReadAllText($Path) -replace "`r`n","`n";Check ($Text -match 'KeepMe') "$($Case[0]) unknown setting lost"
       Check ($Text -ne $Case[3]) "$($Case[0]) did not update its fixture"
-      if($Case[0] -like '*Duty*' -or $Case[0] -eq 'COD BO7'){Check ($Text -match 'RendererWorkerCount@0;1 = 11') 'Worker allocation changed'}
+      if($Case[0] -eq 'COD BO7'){Check ($Text -match 'RendererWorkerCount@0;1 = 11') 'Worker allocation changed'}
+      if($Case[0] -eq 'Call of Duty Modern Warfare 4'){
+        Check ($Text -match 'RendererWorkerCount@0;1 = 7 ') 'MW4 render threads were not set'
+        Check ($Text -match 'Idle@0;1 = full ' -and $Text -match 'Idle@1;2 = 30 seconds ') 'MW4 key variants were mixed up'
+        Check ($Text -match 'AMDFidelityFX@1;1 = FSR 4 ' -and $Text -match 'MP@0;1 = FSR AA ' -and $Text -match 'DLSSPerfModeMP@0;1 = Maximum Quality ') 'MW4 did not choose FSR on an AMD card'
+        Check ($Text -match 'Tessellation@0;1 = 2_All ') 'MW4 wrote a value the game does not offer'
+        Check ($Text -match 'Volume@0;1 = 0\.500000 ' -and $Text -match 'GPUName@0;1 = Test GPU') 'MW4 audio or hardware identity changed'
+      }
       if($Case[0] -eq 'EA SPORTS FC 27'){
         Check ($Text -match '(?m)^RESOLUTIONWIDTH = 2560$') 'FC 27 resolution changed'
         Check ($Text -match '(?m)^REFRESH_RATE = 165$') 'FC 27 refresh rate changed'
@@ -63,6 +70,24 @@ try {
       Check ([Convert]::ToBase64String([IO.File]::ReadAllBytes($Path)) -eq [Convert]::ToBase64String($Before)) "$($Case[0]) restore was not byte exact"
       Write-Output "PASS apply/preserve/restore: $($Case[0])"
     }
+    foreach($Gpu in @(
+      @('NVIDIA GeForce RTX 4070','FSR 3, FSR 4','Off','DLSS','Maximum Performance','Maximum Quality'),@('AMD Radeon RX 9070 XT','FSR 3, FSR 4','FSR 4','FSR AA','Maximum Quality','Maximum Performance'),
+      @('AMD Radeon RX 6700 XT','FSR 3','FSR 3','FSR AA','Maximum Quality','Maximum Performance'),@('NVIDIA GeForce GTX 1660','FSR 3','CAS','SMAA','Maximum Quality','Maximum Quality'),@('Intel(R) Arc(TM) B580','FSR 3','CAS','SMAA','Maximum Quality','Maximum Quality'))){
+      $Path=Fixture 'Activision/Call of Duty/playersBeta/s.1.0.cod26.txt' "GPUName@0;1 = $($Gpu[0])`nShadowQuality@0;1 = High`nAMDFidelityFX@1;1 = CAS // one of Off, CAS, FSR 1, $($Gpu[1])`nAATechniquePreferredMP@0;1 = SMAA // one of SMAA, DLSS, XeSS, FSR AA`nDLSSPerfModeMP@0;1 = Maximum Quality // one of Maximum Performance, Maximum Quality`nAMDSuperResolution2Quality@0;1 = Maximum Quality // one of Maximum Performance, Maximum Quality`n"
+      $null=Apply-GuiCodMw4Config;$Text=[IO.File]::ReadAllText($Path)
+      Check ($Text -match "AMDFidelityFX@1;1 = $($Gpu[2]) " -and $Text -match "PreferredMP@0;1 = $($Gpu[3]) " -and $Text -match "DLSSPerfModeMP@0;1 = $($Gpu[4]) " -and $Text -match "Resolution2Quality@0;1 = $($Gpu[5]) ") "Wrong upscaler for $($Gpu[0]): $Text"
+    }
+    Write-Output 'PASS MW4 upscaler per graphics card'
+    foreach($Cpu in @(
+      @('AMD Ryzen 7 9800X3D 8-Core Processor',8,16,7),@('AMD Ryzen 9 9950X3D 16-Core Processor',16,32,7),@('AMD Ryzen 9 5900X 12-Core Processor',12,24,5),
+      @('AMD Ryzen 5 7600X 6-Core Processor',6,12,5),@('12th Gen Intel(R) Core(TM) i7-12700K',12,20,7),@('13th Gen Intel(R) Core(TM) i5-13600K',14,20,5),
+      @('12th Gen Intel(R) Core(TM) i5-12400F',6,12,5),@('Intel(R) Core(TM) Ultra 7 265K',20,20,7),@('Intel(R) Core(TM) Ultra 5 245K',14,14,5),
+      @('Intel(R) Core(TM) Ultra 7 155H',16,22,5),@('Intel(R) Core(TM) i7-9700K CPU @ 3.60GHz',8,8,7),@('Intel(R) Core(TM) i3-7100 CPU',2,4,1))){
+      $Count=Get-OrbitCodWorkerCount -CpuName $Cpu[0] -Cores $Cpu[1] -Threads $Cpu[2]
+      Check ($Count -eq $Cpu[3]) "Render threads for $($Cpu[0]): $Count, expected $($Cpu[3])"
+    }
+    Check ($null -eq (Get-OrbitCodWorkerCount -CpuName '' -Cores 0 -Threads 0)) 'Unknown CPU should leave render threads alone'
+    Write-Output 'PASS MW4 render threads per CPU'
     # CS2 produces an explicit opt-in file; it must preserve an existing file on restore.
     function Find-SlxdeCs2CfgFolder {return Join-Path $Root 'cs2'}
     $Path=Fixture 'cs2/orbit_tune_esports.cfg' "fps_max 240`n// personal note`n"

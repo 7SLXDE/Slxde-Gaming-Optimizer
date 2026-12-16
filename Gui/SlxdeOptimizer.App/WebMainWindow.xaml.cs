@@ -26,6 +26,7 @@ namespace SlxdeOptimizer.App;
 public partial class WebMainWindow : Window
 {
     private readonly PowerShellRunner _runner = new();
+    private const string BatteryAppUrl = "https://github.com/krisgfx9/Wireless-Device-Battery-Monitor/releases/latest";
     private readonly DispatcherTimer _telemetryTimer = new() { Interval = TimeSpan.FromSeconds(2) };
     private readonly DispatcherTimer _performanceSessionTimer = new() { Interval = TimeSpan.FromSeconds(5) };
     private bool _webReady;
@@ -49,7 +50,7 @@ public partial class WebMainWindow : Window
         "Disable-GuiLargeSendOffload", "Restore-GuiLargeSendOffload",
         "Enable-GuiGpuMsiMode", "Restore-GuiGpuMsiMode", "Open-GuiAdvancedDisplaySettings", "Open-GuiHdrSettings", "Open-GuiGraphicsSettings",
         "Apply-GuiNvidiaControlPanelOptimisation", "Restore-GuiNvidiaControlPanelProfile",
-        "Enable-GuiNagleOff", "Restore-GuiNagleOff", "Disable-GuiPacketCoalescing", "Restore-GuiPacketCoalescing", "Enable-GuiTimerResolution", "Restore-GuiTimerResolution", "Invoke-GuiNetworkPack", "Invoke-GuiOptimiseDns", "Enable-GuiNetworkLatencyProfile", "Enable-GuiWifiGamingProfile", "Set-GuiPreferIPv4",
+        "Enable-GuiNagleOff", "Restore-GuiNagleOff", "Disable-GuiPacketCoalescing", "Restore-GuiPacketCoalescing", "Disable-GuiDriveSleep", "Restore-GuiDriveSleep", "Disable-GuiPciePowerSaving", "Restore-GuiPciePowerSaving", "Enable-GuiBufferbloatMode", "Restore-GuiBufferbloatMode", "Enable-GuiTimerResolution", "Restore-GuiTimerResolution", "Invoke-GuiNetworkPack", "Invoke-GuiOptimiseDns", "Enable-GuiNetworkLatencyProfile", "Enable-GuiWifiGamingProfile", "Set-GuiPreferIPv4",
         "Reset-GuiNetworkStack", "Restore-GuiNetworkPack", "Restore-GuiDnsSettings", "Restore-GuiIpPreference", "Restore-GuiNetworkLatencyProfile", "Restore-GuiWifiGamingProfile",
         "Disable-USBPowerSaving", "Restore-USBPowerSaving", "Disable-MouseAcceleration", "Restore-MouseAccelerationDefault", "Set-GuiInputResponsiveness", "Restore-GuiInputResponsiveness", "Disable-GuiStickyKeyPrompts", "Restore-GuiStickyKeyPrompts",
         "Disable-GuiAudioDucking", "Restore-GuiAudioDucking", "Open-GuiMouseSettings", "Repair-GuiWindowsMediaPlayback",
@@ -97,7 +98,7 @@ public partial class WebMainWindow : Window
         ["Disable-GuiTransparencyEffects"] = "transparencyEffects", ["Disable-GuiTaskbarAnimations"] = "taskbarAnimations", ["Disable-GuiMinimiseAnimations"] = "minimiseAnimations", ["Disable-GuiAeroPeek"] = "aeroPeek",
         ["Disable-BackgroundApps"] = "backgroundApps", ["Disable-GuiDriverUpdates"] = "driverUpdates", ["Enable-GuiNoAutoRestart"] = "noAutoRestart",
         ["Enable-GuiGpuMsiMode"] = "gpuMsi", ["Apply-GuiNvidiaControlPanelOptimisation"] = "nvidiaProfile",
-        ["Enable-GuiNagleOff"] = "nagleOff", ["Disable-GuiPacketCoalescing"] = "packetCoalescing", ["Enable-GuiTimerResolution"] = "timerResolution", ["Invoke-GuiNetworkPack"] = "networkPack", ["Invoke-GuiOptimiseDns"] = "dns", ["Enable-GuiNetworkLatencyProfile"] = "networkLatency", ["Enable-GuiWifiGamingProfile"] = "wifiGaming", ["Disable-USBPowerSaving"] = "usbPowerSaving", ["Disable-MouseAcceleration"] = "mouseAcceleration", ["Set-GuiInputResponsiveness"] = "inputResponsiveness",
+        ["Enable-GuiNagleOff"] = "nagleOff", ["Disable-GuiPacketCoalescing"] = "packetCoalescing", ["Disable-GuiDriveSleep"] = "driveSleep", ["Disable-GuiPciePowerSaving"] = "pciePowerSaving", ["Enable-GuiBufferbloatMode"] = "bufferbloatMode", ["Enable-GuiTimerResolution"] = "timerResolution", ["Invoke-GuiNetworkPack"] = "networkPack", ["Invoke-GuiOptimiseDns"] = "dns", ["Enable-GuiNetworkLatencyProfile"] = "networkLatency", ["Enable-GuiWifiGamingProfile"] = "wifiGaming", ["Disable-USBPowerSaving"] = "usbPowerSaving", ["Disable-MouseAcceleration"] = "mouseAcceleration", ["Set-GuiInputResponsiveness"] = "inputResponsiveness",
         ["Disable-GuiStickyKeyPrompts"] = "stickyPrompts", ["Disable-GuiAudioDucking"] = "audioDucking",
         ["Enable-GuiRightClickEndTask"] = "rightClickEndTask", ["Set-GuiExplorerThisPC"] = "explorerThisPc", ["Set-GuiFastMenuDelay"] = "menuDelay",
         ["Disable-GuiStartupAppsDelay"] = "startupDelay", ["Enable-GuiExplorerFullPath"] = "explorerFullPath", ["Enable-GuiFileExtensions"] = "fileExtensions",
@@ -129,7 +130,7 @@ public partial class WebMainWindow : Window
         ["Restore-GuiFastStartup"] = "fastStartup", ["Restore-GuiPowerThrottling"] = "powerThrottling", ["Restore-GuiDiagTrack"] = "diagTrack", ["Restore-HAGSDefault"] = "hags",
         ["Restore-GuiTransparencyEffects"] = "transparencyEffects", ["Restore-GuiTaskbarAnimations"] = "taskbarAnimations", ["Restore-GuiMinimiseAnimations"] = "minimiseAnimations", ["Restore-GuiAeroPeek"] = "aeroPeek",
         ["Restore-GuiBackgroundApps"] = "backgroundApps", ["Restore-GuiDriverUpdates"] = "driverUpdates", ["Restore-GuiAutoRestart"] = "noAutoRestart",
-        ["Restore-GuiGpuMsiMode"] = "gpuMsi", ["Restore-GuiNvidiaControlPanelProfile"] = "nvidiaProfile", ["Restore-GuiNagleOff"] = "nagleOff", ["Restore-GuiPacketCoalescing"] = "packetCoalescing", ["Restore-GuiTimerResolution"] = "timerResolution", ["Restore-GuiNetworkPack"] = "networkPack",
+        ["Restore-GuiGpuMsiMode"] = "gpuMsi", ["Restore-GuiNvidiaControlPanelProfile"] = "nvidiaProfile", ["Restore-GuiNagleOff"] = "nagleOff", ["Restore-GuiPacketCoalescing"] = "packetCoalescing", ["Restore-GuiDriveSleep"] = "driveSleep", ["Restore-GuiPciePowerSaving"] = "pciePowerSaving", ["Restore-GuiBufferbloatMode"] = "bufferbloatMode", ["Restore-GuiTimerResolution"] = "timerResolution", ["Restore-GuiNetworkPack"] = "networkPack",
         ["Restore-GuiDnsSettings"] = "dns", ["Restore-GuiNetworkLatencyProfile"] = "networkLatency", ["Restore-GuiWifiGamingProfile"] = "wifiGaming", ["Restore-USBPowerSaving"] = "usbPowerSaving",
         ["Restore-MouseAccelerationDefault"] = "mouseAcceleration", ["Restore-GuiInputResponsiveness"] = "inputResponsiveness", ["Restore-GuiStickyKeyPrompts"] = "stickyPrompts",
         ["Restore-GuiAudioDucking"] = "audioDucking", ["Restore-GuiRightClickEndTask"] = "rightClickEndTask", ["Restore-GuiExplorerHome"] = "explorerThisPc",
@@ -172,7 +173,11 @@ public partial class WebMainWindow : Window
         "StoreAutoUpdatesOff", "OfficeTasksOff", "StickyKeysGuard", "USBPowerGuard", "GameBarBackgroundOff",
         "OneDriveStartupOff", "AudioDuckingOff", "FileExtensionsOn", "DriverUpdatesOff", "NoAutoRestart",
         "HibernationOff", "PrintSpoolerOff", "FaxOff", "RemoteRegistryOff", "RemoteAssistanceOff", "SMBv1Off",
-        "XPSOff", "SandboxOff", "VirtualizationFeaturesOff"
+        "XPSOff", "SandboxOff", "VirtualizationFeaturesOff",
+        "WindowsAIOff", "LocationOff", "OnlineSpeechOff", "ExplorerAdsOff", "StartAccountPromptsOff",
+        "FolderDiscoveryOff", "ClassicContextMenu", "ExplorerHomeGalleryOff", "CompatScanOff", "MapsUpdatesOff",
+        "CompanionAppsOff", "NotificationPopupsOff", "StorageSenseOff", "WpbtOff", "DeviceInstallersOff",
+        "ErrorReportingOff", "InsiderRetailOff", "SearchIndexingOff"
     };
     private static readonly HashSet<string> AllowedCleanupCategories = new(StringComparer.OrdinalIgnoreCase)
     { "userTemp", "windowsTemp", "directxCache", "gpuCaches", "crashReports", "thumbnails", "deliveryCache" };
@@ -284,6 +289,7 @@ public partial class WebMainWindow : Window
             {
                 case "ready":
                     _webReady = true;
+                    _ = Task.Run(TaskbarBatteryService.RefreshAfterUpdate);
                     var snapshot = ReadSystemSnapshot();
                     Post(new { type = "system", payload = snapshot });
                     await PushNetworkStateAsync();
@@ -511,6 +517,23 @@ public partial class WebMainWindow : Window
                 Post(new { type = "result", id, ok = cleanupOk, message = CleanResult(cleanupResult) });
                 if (cleanupOk) await PushCleanupStateAsync();
                 return;
+            case "taskbarBatteryOn":
+            case "taskbarBatteryOff":
+            {
+                bool turnOn = action == "taskbarBatteryOn";
+                if (turnOn && !TaskbarBatteryService.IsReaderInstalled())
+                {
+                    Process.Start(new ProcessStartInfo(BatteryAppUrl) { UseShellExecute = true });
+                    Post(new { type = "result", id, ok = false, message = "This needs BatteryHub, a free app by krisgfx that reads your devices. Its download page has opened. Install it, then switch this on again." });
+                    return;
+                }
+                Post(new { type = "busy", id, value = true });
+                var battery = await Task.Run(() => turnOn ? TaskbarBatteryService.Enable() : TaskbarBatteryService.Disable());
+                Post(new { type = "busy", id, value = false });
+                Post(new { type = "result", id, ok = battery.Ok, message = battery.Message });
+                Post(new { type = "system", payload = ReadSystemSnapshot() });
+                return;
+            }
             case "updates":
                 Process.Start(new ProcessStartInfo("https://github.com/7SLXDE/Slxde-Gaming-Optimizer/releases/latest") { UseShellExecute = true });
                 break;
@@ -754,7 +777,7 @@ public partial class WebMainWindow : Window
         return new
         {
             cpu = CleanHardwareName(cpu), gpu = CleanHardwareName(gpu), memory = $"{Math.Max(1, Math.Round(ramGb)):0} GB", windows,
-            version = Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "0.23.3.78",
+            version = Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "0.23.3.79",
             administrator = new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator),
             performanceMode = PerformanceModeEnabled(), performanceSessionActive = PerformanceSessionEnabled(), backupCount = BackupCount(), managed = ReadManagedStates(), antiCheats = DetectAntiCheats(), autostart = AutostartEnabled()
         };
@@ -938,6 +961,7 @@ public partial class WebMainWindow : Window
         foreach (string key in ManagedApplyKeys.Values.Distinct(StringComparer.OrdinalIgnoreCase))
             states[key] = File.Exists(ManagedStatePath(key));
         states["maxRefresh"] = File.Exists(ManagedStatePath("maxRefresh"));
+        states["taskbarBattery"] = TaskbarBatteryService.IsEnabled();
         return states;
     }
 
@@ -1006,7 +1030,7 @@ public partial class WebMainWindow : Window
                 File.Delete(ManagedStatePath(restoreKey));
             if (function.Equals("Restore-GuiWindowsDefaults", StringComparison.OrdinalIgnoreCase))
             {
-                foreach (string key in new[] { "gameMode", "gameDvr", "windowedOptimisations", "fastStartup", "powerThrottling", "diagTrack", "transparencyEffects", "taskbarAnimations", "minimiseAnimations", "aeroPeek", "hags", "backgroundApps", "driverUpdates", "noAutoRestart", "usbPowerSaving", "mouseAcceleration", "inputResponsiveness", "mmcssNetworkThrottle", "mmcssResponsiveness" })
+                foreach (string key in new[] { "gameMode", "gameDvr", "windowedOptimisations", "fastStartup", "powerThrottling", "diagTrack", "transparencyEffects", "taskbarAnimations", "minimiseAnimations", "aeroPeek", "hags", "backgroundApps", "driverUpdates", "noAutoRestart", "usbPowerSaving", "driveSleep", "pciePowerSaving", "mouseAcceleration", "inputResponsiveness", "mmcssNetworkThrottle", "mmcssResponsiveness" })
                     File.Delete(ManagedStatePath(key));
             }
         }

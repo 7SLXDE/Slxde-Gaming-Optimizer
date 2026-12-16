@@ -4,7 +4,7 @@
 #define MyAppURL "https://orbittune.com"
 
 #ifndef MyAppVersion
-  #define MyAppVersion "0.23.3.78"
+  #define MyAppVersion "0.23.3.79"
 #endif
 
 #ifndef PublishDir
@@ -63,6 +63,13 @@ Name: "{autodesktop}\Orbit Tune"; Filename: "{app}\{#MyAppExeName}"; WorkingDir:
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "Launch Orbit Tune"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent runascurrentuser
 
+[Registry]
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "OrbitTuneBattery"; Flags: dontcreatekey uninsdeletevalue
+
+[UninstallRun]
+Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM OrbitTune.Battery.exe"; Flags: runhidden; RunOnceId: "StopTaskbarBattery"
+
 [UninstallDelete]
+Type: filesandordirs; Name: "{localappdata}\Orbit Tune\Battery"
 Type: filesandordirs; Name: "{app}\Logs"
 Type: filesandordirs; Name: "{app}\Runtime"

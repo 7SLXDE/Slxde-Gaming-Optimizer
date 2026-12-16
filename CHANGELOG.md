@@ -1,3 +1,24 @@
+## 0.23.3.79 — Modern Warfare 4 profile
+
+- **Modern Warfare 4 profile extended:** more low-cost graphics settings, frame generation off, menu and background FPS limits, and the game's render threads set to suit your CPU (Ryzen dual-CCD and Intel P-core aware).
+- **Upscaler picked for your card:** DLSS Performance on NVIDIA RTX, FSR Performance on AMD (FSR 4 where the game offers it, otherwise FSR 3). Intel and GTX cards keep the upscaler you chose.
+- Turns off the game's settings cloud sync so it can't overwrite the profile. Restore puts back your original file exactly.
+- The profile only writes values the game itself lists as accepted.
+- **Taskbar battery levels** (Quality of Life): wireless mouse, headset, keyboard and controller charge next to the clock, with a level ring, low and charging colours, and light and dark taskbar support. It runs as a small separate program without administrator rights, so it stays on with Orbit closed. Device readings come from the free BatteryHub app by krisgfx, which must be installed.
+- **Stop drives sleeping** and **Disable PCIe power saving** (Windows, Power profiles): work with every power plan, plugged in only, with exact undo.
+- **Bufferbloat mode** (Network): keeps ping steadier while this PC downloads, at the cost of download speed.
+- **Every switch checked on and off.** A new test runs all of them against a pretend PC and compares what they change with what they say. It found and fixed:
+  - **Opt out of Windows CEIP** set the opposite value. If you had it on, switch it off and on again.
+  - **Disable AMD Recording / DVR** always failed with an error.
+  - **Disable Bluetooth Services** was refused by Windows when a Bluetooth helper service was running.
+  - **CPU power throttling, background apps and the low-latency adapter profile** lost your original settings if applied twice.
+  - **Wi-Fi Gaming Profile** skipped options that Intel numbers, such as "5. Highest" transmit power.
+  - **Logitech, Razer, Corsair, SteelSeries and clip app profiles** missed startup entries installed for all users, so the app could still start with Windows.
+  - Switches that find nothing to change (no network adapter, no AMD Software, no launchers) now say so and stay off.
+- **Works straight away:** mouse acceleration, hover and menu delay, key repeat, Sticky Keys pop-ups, window animations, file extensions and hidden files no longer wait for a sign-out.
+- **Fixed: turning USB power saving back on** could report success without changing the power plan, because Windows does not allow the value to be deleted.
+- **18 new Debloat options**, all with exact undo: Recall and Windows AI, location, online speech, File Explorer ads, Start menu account prompts, folder type scanning, classic right-click menu, Explorer Home and Gallery, compatibility scans, map downloads, device companion apps, notification pop-ups, Storage Sense, motherboard auto-installers, device install pop-ups, error reporting, Insider and demo services, search indexing. Inspired by Chris Titus Tech's WinUtil (MIT licence).
+
 ## 0.23.3.78 — First public build of the 0.23.3 line
 
 - Same app as 0.23.3.77. Released under a new number because the 0.23.3.77 release build stopped on a test that broke with Windows line endings (now fixed).

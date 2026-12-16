@@ -146,7 +146,7 @@ function Invoke-GuiNetworkPack {
         if ($ActiveAdapter) { $Adapters = @($ActiveAdapter) }
 
         if (!$Adapters) {
-            $Messages.Add("No active physical adapters found")
+            return 'Failed - no active physical network adapter was found, so there was nothing to change.'
         }
         else {
             foreach ($Adapter in $Adapters) {
@@ -472,8 +472,9 @@ function Set-GuiInputResponsiveness {
         # their own controls so each restore can return its exact previous value.
         Save-OrbitSettingBackup -Name 'input-responsiveness' -Values @('HKCU:\Control Panel\Mouse|MouseHoverTime')
         Set-OrbitRegString 'HKCU:\Control Panel\Mouse' 'MouseHoverTime' '10'
+        Update-OrbitLiveSetting 'input-responsiveness'
         Write-Log "GUI input responsiveness (hover time) applied"
-        return "Success - hover delay shortened. Pointer speed and acceleration were not changed. Sign out/restart recommended."
+        return "Success - hover delay shortened. Pointer speed and acceleration were not changed."
     }
     catch {
         Write-Log "GUI input responsiveness failed: $($_.Exception.Message)" "ERROR"
@@ -528,6 +529,12 @@ function Restore-GuiWindowsDefaults {
     }
     if (Test-Path -LiteralPath (Get-OrbitUsbPowerBackupPath)) {
         Invoke-OrbitRestoreStep 'USB power saving' { Restore-USBPowerSaving }
+    }
+    if (Test-Path -LiteralPath (Get-OrbitPowerSwitchBackupPath 'drive-sleep')) {
+        Invoke-OrbitRestoreStep 'Drive sleep' { Restore-GuiDriveSleep }
+    }
+    if (Test-Path -LiteralPath (Get-OrbitPowerSwitchBackupPath 'pcie')) {
+        Invoke-OrbitRestoreStep 'PCIe power saving' { Restore-GuiPciePowerSaving }
     }
     if (Test-Path -LiteralPath (Get-OrbitFastStartupBackupPath)) {
         Invoke-OrbitRestoreStep 'Fast Startup' { Restore-GuiFastStartup }
@@ -910,8 +917,9 @@ function Set-GuiFastMenuDelay {
     try {
         Save-OrbitSettingBackup -Name 'menu-delay' -Values @('HKCU:\Control Panel\Desktop|MenuShowDelay')
         Set-OrbitRegString 'HKCU:\Control Panel\Desktop' 'MenuShowDelay' '50'
+        Update-OrbitLiveSetting 'menu-delay'
         Write-Log "GUI reduced menu delay"
-        return "Success - menu delay reduced. Sign out/restart recommended."
+        return "Success - menu delay reduced."
     }
     catch {
         Write-Log "GUI menu delay failed: $($_.Exception.Message)" "ERROR"
