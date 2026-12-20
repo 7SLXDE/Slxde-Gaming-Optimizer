@@ -11,7 +11,7 @@ $PublishDir = Join-Path $Root "artifacts\publish"
 $InstallerDir = Join-Path $Root "artifacts\installer"
 $InstallerScript = Join-Path $PSScriptRoot "SLXDE-OPTI.iss"
 [xml]$ProjectXml = Get-Content -LiteralPath $Project
-$Version = [string]$ProjectXml.Project.PropertyGroup.Version
+$Version = ([string]($ProjectXml.Project.PropertyGroup | ForEach-Object { $_.Version } | Where-Object { $_ } | Select-Object -First 1)).Trim()
 if ([string]::IsNullOrWhiteSpace($Version)) {
     throw "The app version is missing from the Orbit Tune project file."
 }

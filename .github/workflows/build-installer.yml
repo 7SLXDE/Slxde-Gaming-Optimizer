@@ -75,7 +75,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           [xml]$project = Get-Content -LiteralPath (Join-Path $env:ORBIT_SOURCE_ROOT "Gui\SlxdeOptimizer.App\SlxdeOptimizer.App.csproj")
-          $version = [string]$project.Project.PropertyGroup.Version
+          $version = ([string]($project.Project.PropertyGroup | ForEach-Object { $_.Version } | Where-Object { $_ } | Select-Object -First 1)).Trim()
           if ([string]::IsNullOrWhiteSpace($version)) { throw "Orbit Tune version is missing." }
           $tag = "v$version"
           if ($env:GITHUB_REF_NAME -ne $tag) { throw "Release tag does not match the compiled app version." }

@@ -725,7 +725,7 @@ public partial class WebMainWindow : Window
         return new
         {
             cpu = CleanHardwareName(cpu), gpu = CleanHardwareName(gpu), memory = $"{Math.Max(1, Math.Round(ramGb)):0} GB", windows,
-            version = Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "0.23.3.80",
+            version = Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "0.23.3.81",
             administrator = new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator),
             performanceMode = PerformanceModeEnabled(), performanceSessionActive = PerformanceSessionEnabled(), backupCount = BackupCount(), managed = ReadManagedStates(), antiCheats = DetectAntiCheats(), autostart = AutostartEnabled()
         };

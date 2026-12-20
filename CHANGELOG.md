@@ -1,6 +1,6 @@
-## 0.23.3.80 — Release of the 0.23.3.79 changes
+## 0.23.3.81 — Release of the 0.23.3.79 changes
 
-- Same app as 0.23.3.79, below. Released under a new number because the 0.23.3.79 release build did not publish.
+- Same app as 0.23.3.79, below. The 0.23.3.79 and 0.23.3.80 release builds did not publish: the release step read the app version with a trailing space after a second settings block was added to the project file. Fixed.
 
 ## 0.23.3.79 — Modern Warfare 4 profile
 
