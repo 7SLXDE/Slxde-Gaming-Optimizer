@@ -26,6 +26,8 @@ namespace SlxdeOptimizer.App;
 public partial class WebMainWindow : Window
 {
     private readonly PowerShellRunner _runner = new();
+    private readonly NetworkLabService _networkLab = new();
+    private bool _internetTestRunning;
     private const string BatteryAppUrl = "https://github.com/krisgfx9/Wireless-Device-Battery-Monitor/releases/latest";
     private readonly DispatcherTimer _telemetryTimer = new() { Interval = TimeSpan.FromSeconds(2) };
     private readonly DispatcherTimer _performanceSessionTimer = new() { Interval = TimeSpan.FromSeconds(5) };
@@ -53,7 +55,7 @@ public partial class WebMainWindow : Window
         "Enable-GuiNagleOff", "Restore-GuiNagleOff", "Disable-GuiPacketCoalescing", "Restore-GuiPacketCoalescing", "Disable-GuiDriveSleep", "Restore-GuiDriveSleep", "Disable-GuiPciePowerSaving", "Restore-GuiPciePowerSaving", "Enable-GuiBufferbloatMode", "Restore-GuiBufferbloatMode", "Enable-GuiTimerResolution", "Restore-GuiTimerResolution", "Invoke-GuiNetworkPack", "Invoke-GuiOptimiseDns", "Enable-GuiNetworkLatencyProfile", "Enable-GuiWifiGamingProfile", "Set-GuiPreferIPv4",
         "Reset-GuiNetworkStack", "Restore-GuiNetworkPack", "Restore-GuiDnsSettings", "Restore-GuiIpPreference", "Restore-GuiNetworkLatencyProfile", "Restore-GuiWifiGamingProfile",
         "Disable-USBPowerSaving", "Restore-USBPowerSaving", "Disable-MouseAcceleration", "Restore-MouseAccelerationDefault", "Set-GuiInputResponsiveness", "Restore-GuiInputResponsiveness", "Disable-GuiStickyKeyPrompts", "Restore-GuiStickyKeyPrompts",
-        "Disable-GuiAudioDucking", "Restore-GuiAudioDucking", "Open-GuiMouseSettings", "Repair-GuiWindowsMediaPlayback",
+        "Disable-GuiAudioDucking", "Restore-GuiAudioDucking", "Enable-GuiLoudnessEqualisation", "Restore-GuiLoudnessEqualisation", "Disable-GuiLastAccessUpdates", "Restore-GuiLastAccessUpdates", "Disable-GuiShortFileNames", "Restore-GuiShortFileNames", "Open-GuiMouseSettings", "Repair-GuiWindowsMediaPlayback",
         "Apply-GuiCodBo7Config", "Apply-GuiFortniteConfig", "Apply-GuiCs2Config",
         "Apply-GuiApexConfig", "Apply-GuiValorantConfig", "Apply-GuiMarvelRivalsConfig", "Apply-GuiOverwatch2Config", "Apply-GuiBattlefield6Config",
         "Apply-GuiRainbowSixSiegeConfig", "Apply-GuiCodMw4Config", "Apply-GuiHaloInfiniteConfig", "Apply-GuiCodWarzoneConfig",
@@ -98,7 +100,7 @@ public partial class WebMainWindow : Window
         ["Disable-BackgroundApps"] = "backgroundApps", ["Disable-GuiDriverUpdates"] = "driverUpdates", ["Enable-GuiNoAutoRestart"] = "noAutoRestart",
         ["Enable-GuiGpuMsiMode"] = "gpuMsi", ["Apply-GuiNvidiaControlPanelOptimisation"] = "nvidiaProfile",
         ["Enable-GuiNagleOff"] = "nagleOff", ["Disable-GuiPacketCoalescing"] = "packetCoalescing", ["Disable-GuiDriveSleep"] = "driveSleep", ["Disable-GuiPciePowerSaving"] = "pciePowerSaving", ["Enable-GuiBufferbloatMode"] = "bufferbloatMode", ["Enable-GuiTimerResolution"] = "timerResolution", ["Invoke-GuiNetworkPack"] = "networkPack", ["Invoke-GuiOptimiseDns"] = "dns", ["Enable-GuiNetworkLatencyProfile"] = "networkLatency", ["Enable-GuiWifiGamingProfile"] = "wifiGaming", ["Disable-USBPowerSaving"] = "usbPowerSaving", ["Disable-MouseAcceleration"] = "mouseAcceleration", ["Set-GuiInputResponsiveness"] = "inputResponsiveness",
-        ["Disable-GuiStickyKeyPrompts"] = "stickyPrompts", ["Disable-GuiAudioDucking"] = "audioDucking",
+        ["Disable-GuiStickyKeyPrompts"] = "stickyPrompts", ["Disable-GuiAudioDucking"] = "audioDucking", ["Enable-GuiLoudnessEqualisation"] = "loudnessEq", ["Disable-GuiLastAccessUpdates"] = "lastAccessOff", ["Disable-GuiShortFileNames"] = "shortNamesOff",
         ["Enable-GuiRightClickEndTask"] = "rightClickEndTask", ["Set-GuiExplorerThisPC"] = "explorerThisPc", ["Set-GuiFastMenuDelay"] = "menuDelay",
         ["Disable-GuiStartupAppsDelay"] = "startupDelay", ["Enable-GuiExplorerFullPath"] = "explorerFullPath", ["Enable-GuiFileExtensions"] = "fileExtensions",
         ["Enable-GuiHiddenFiles"] = "hiddenFiles", ["Disable-GuiSearchHighlights"] = "searchHighlights", ["Disable-GuiTailoredExperiences"] = "tailoredExperiences",
@@ -132,7 +134,7 @@ public partial class WebMainWindow : Window
         ["Restore-GuiGpuMsiMode"] = "gpuMsi", ["Restore-GuiNvidiaControlPanelProfile"] = "nvidiaProfile", ["Restore-GuiNagleOff"] = "nagleOff", ["Restore-GuiPacketCoalescing"] = "packetCoalescing", ["Restore-GuiDriveSleep"] = "driveSleep", ["Restore-GuiPciePowerSaving"] = "pciePowerSaving", ["Restore-GuiBufferbloatMode"] = "bufferbloatMode", ["Restore-GuiTimerResolution"] = "timerResolution", ["Restore-GuiNetworkPack"] = "networkPack",
         ["Restore-GuiDnsSettings"] = "dns", ["Restore-GuiNetworkLatencyProfile"] = "networkLatency", ["Restore-GuiWifiGamingProfile"] = "wifiGaming", ["Restore-USBPowerSaving"] = "usbPowerSaving",
         ["Restore-MouseAccelerationDefault"] = "mouseAcceleration", ["Restore-GuiInputResponsiveness"] = "inputResponsiveness", ["Restore-GuiStickyKeyPrompts"] = "stickyPrompts",
-        ["Restore-GuiAudioDucking"] = "audioDucking", ["Restore-GuiRightClickEndTask"] = "rightClickEndTask", ["Restore-GuiExplorerHome"] = "explorerThisPc",
+        ["Restore-GuiAudioDucking"] = "audioDucking", ["Restore-GuiLoudnessEqualisation"] = "loudnessEq", ["Restore-GuiLastAccessUpdates"] = "lastAccessOff", ["Restore-GuiShortFileNames"] = "shortNamesOff", ["Restore-GuiRightClickEndTask"] = "rightClickEndTask", ["Restore-GuiExplorerHome"] = "explorerThisPc",
         ["Restore-GuiMenuDelay"] = "menuDelay", ["Restore-GuiStartupAppsDelay"] = "startupDelay", ["Restore-GuiExplorerFullPath"] = "explorerFullPath",
         ["Restore-GuiFileExtensions"] = "fileExtensions", ["Restore-GuiHiddenFiles"] = "hiddenFiles", ["Restore-GuiSearchHighlights"] = "searchHighlights",
         ["Restore-GuiTailoredExperiences"] = "tailoredExperiences", ["Restore-GuiFeedbackPrompts"] = "feedbackPrompts", ["Restore-GuiWindowsCopilot"] = "copilotOff", ["Restore-GuiBluetoothServices"] = "bluetoothOff", ["Restore-GuiPrintingServices"] = "printingOff",
@@ -436,9 +438,36 @@ public partial class WebMainWindow : Window
             case "storageHealth":
                 new ToolsWindow(_runner, 1) { Owner = this }.ShowDialog();
                 break;
-            case "internetTest":
-                new ToolsWindow(_runner, 2) { Owner = this }.ShowDialog();
-                break;
+            case "internetAdapter":
+                string adapterJson = await _runner.RunScriptAsync("Get-SlxdeNetworkLabAdapter", 30);
+                try
+                {
+                    using var adapterDoc = JsonDocument.Parse(adapterJson);
+                    var root = adapterDoc.RootElement;
+                    Post(new { type = "internetAdapter", ok = true, name = GetString(root, "Name"), speed = GetString(root, "LinkSpeed") });
+                }
+                catch { Post(new { type = "internetAdapter", ok = false }); }
+                return;
+            case "internetTestRun":
+                // Only a host name or IP address is accepted as the ping target.
+                string target = GetString(message, "target").Trim();
+                if (target.Length == 0) target = "1.1.1.1";
+                if (target.Length > 253 || !System.Text.RegularExpressions.Regex.IsMatch(target, "^[A-Za-z0-9.:-]+$"))
+                {
+                    Post(new { type = "internetResult", ok = false, message = "Enter a server name or IP address, like 1.1.1.1." });
+                    return;
+                }
+                int samples = message.TryGetProperty("samples", out var samplesValue) && samplesValue.TryGetInt32(out int parsedSamples) && parsedSamples is 10 or 20 or 40 ? parsedSamples : 20;
+                if (_internetTestRunning) return;
+                _internetTestRunning = true;
+                try
+                {
+                    var r = await _networkLab.RunAsync(target, samples, "Internet test");
+                    Post(new { type = "internetResult", ok = true, idle = r.IdlePingMs, loaded = r.LoadedPingMs, jitter = r.JitterMs, loss = r.PacketLossPercent, lost = r.LostPingCount, attempts = r.PingAttempts, download = r.ThroughputMbps, bloat = r.BufferbloatMs, bloatGrade = r.BufferbloatGrade, grade = r.Grade });
+                }
+                catch (Exception ex) { Post(new { type = "internetResult", ok = false, message = ex.Message }); }
+                finally { _internetTestRunning = false; }
+                return;
             case "gameManager":
                 var games = await GameExecutableFinder.FindAsync();
                 var manager = new GameProfileWindow { Owner = this };
@@ -725,7 +754,7 @@ public partial class WebMainWindow : Window
         return new
         {
             cpu = CleanHardwareName(cpu), gpu = CleanHardwareName(gpu), memory = $"{Math.Max(1, Math.Round(ramGb)):0} GB", windows,
-            version = Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "0.23.3.81",
+            version = Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "0.23.3.83",
             administrator = new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator),
             performanceMode = PerformanceModeEnabled(), performanceSessionActive = PerformanceSessionEnabled(), backupCount = BackupCount(), managed = ReadManagedStates(), antiCheats = DetectAntiCheats(), autostart = AutostartEnabled()
         };

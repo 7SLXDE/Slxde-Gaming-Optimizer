@@ -1,4 +1,4 @@
-# =====================================================
+﻿# =====================================================
 # Network.ps1
 # Network tweaks
 # =====================================================
@@ -198,7 +198,8 @@ function Invoke-GuiOptimiseDns {
         if (!$Adapter) { return "Failed: no active internet adapter was found." }
 
         $BackupPath = Get-SlxdeDnsBackupPath
-        if (!(Test-Path $BackupPath)) {
+        $NewBackup = !(Test-Path $BackupPath)
+        if ($NewBackup) {
             $CurrentDns = Get-DnsClientServerAddress -InterfaceIndex $Adapter.ifIndex -AddressFamily IPv4 -ErrorAction Stop
             $InterfaceGuid = [Guid]([string]$Adapter.InterfaceGuid)
             $Guid = $InterfaceGuid.ToString('B')
@@ -246,7 +247,13 @@ function Invoke-GuiOptimiseDns {
         }
 
         if ($Results.Count -eq 0) {
-            return "Failed: none of the trusted DNS providers completed enough test lookups. Your current DNS was not changed."
+            if ($NewBackup) { Remove-Item -LiteralPath $BackupPath -Force -ErrorAction SilentlyContinue }
+            # VPNs (NordVPN, Proton, Mullvad...) block DNS servers other than their own to stop leaks, and set DNS themselves.
+            $Vpn = @(Get-NetAdapter -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq 'Up' -and "$($_.Name) $($_.InterfaceDescription)" -match '(?i)NordLynx|WireGuard|TAP-Windows|OpenVPN|Wintun|ProtonVPN|Mullvad|Surfshark|ExpressVPN|PANGP|AnyConnect|Fortinet|VPN' } | Select-Object -First 1)
+            if ($Vpn) {
+                return "Failed - your VPN ($($Vpn[0].Name)) is on. VPNs block other DNS servers and use their own, so DNS can't be tested or changed while it's connected. Turn the VPN off and try again, or pick a DNS server in your VPN app. Your DNS was not changed."
+            }
+            return "Failed - your network blocked every test lookup to Cloudflare, Google and Quad9, so the fastest one couldn't be found. This usually means a VPN, firewall or router is controlling DNS. Your DNS was not changed."
         }
 
         $Winner = $Results | Sort-Object AverageMs | Select-Object -First 1
@@ -287,11 +294,7 @@ function Restore-GuiDnsSettings {
 
     try {
         $BackupPath = Get-SlxdeDnsBackupPath
-        if (!(Test-Path $BackupPath)) {
-            $LegacyPath = Join-Path $env:ProgramData "Slxde Gaming Optimizer\Network\dns-backup.json"
-            if (Test-Path $LegacyPath) { $BackupPath = $LegacyPath }
-            else { return "No saved DNS settings were found." }
-        }
+        if (!(Test-Path $BackupPath)) { return "No saved DNS settings were found." }
 
         $Backup = Get-Content -LiteralPath $BackupPath -Raw -ErrorAction Stop | ConvertFrom-Json
         $Adapter = Get-NetAdapter -ErrorAction SilentlyContinue |

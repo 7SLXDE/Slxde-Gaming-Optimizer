@@ -54,6 +54,10 @@
 [Prevent signed-in restarts]
   HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU|NoAutoRebootWithLoggedOnUsers: (not set) -> DWord:1
   HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU|AUPowerManagement: (not set) -> DWord:0
+[Disable last-access timestamps]
+  HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem|NtfsDisableLastAccessUpdate: (not set) -> DWord:-2147483647
+[Disable 8.3 short file names]
+  HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem|NtfsDisable8dot3NameCreation: (not set) -> DWord:1
 [Windows Update Sharing]
   HKLM:\SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization|DODownloadMode: (not set) -> DWord:0
 [GPU MSI mode]
@@ -130,6 +134,22 @@
 [Show hidden files]
   HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced|Hidden: (not set) -> DWord:1
   applied straight away: hidden-files
+[Loudness Equalisation]
+  HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render\{headset}\FxProperties|{1da5d803-d492-4edd-8c23-e0c0ffee7f0e},5: DWord:1 -> DWord:0
+  HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render\{realtek}\FxProperties|{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},13: String:{DA2C9ECE-7418-4906-B4FA-0A00B3EB88AA} -> (not set)
+  HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render\{realtek}\FxProperties|{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},14: String:{A296D363-EE83-4af9-9BE7-729C1296150A} -> (not set)
+  HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render\{realtek}\FxProperties|{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},15: String:{A29EB043-6CE2-4ee2-B38C-F58719E0D88F} -> (not set)
+  HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render\{headset}\FxProperties|{fc52a749-4be9-4510-896e-966ba6525980},3: (not set) -> Binary:11,0,0,0,1,0,0,0,255,255,0,0
+  HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render\{headset}\FxProperties|{9c00eeed-edce-4cd8-ae08-cb05e8ef57a0},3: (not set) -> Binary:3,0,0,0,1,0,0,0,4,0,0,0
+  HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render\{realtek}\FxProperties|{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},1: (not set) -> String:{62dc1a93-ae24-464c-a43e-452f824c4250}
+  HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render\{realtek}\FxProperties|{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},2: (not set) -> String:{637c490d-eee3-4c0a-973f-371958802da2}
+  HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render\{realtek}\FxProperties|{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},3: (not set) -> String:{5860E1C5-F95C-4a7a-8EC8-8AEF24F379A1}
+  HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render\{realtek}\FxProperties|{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},5: (not set) -> String:{62dc1a93-ae24-464c-a43e-452f824c4250}
+  HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render\{realtek}\FxProperties|{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},6: (not set) -> String:{637c490d-eee3-4c0a-973f-371958802da2}
+  HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render\{realtek}\FxProperties|{d3993a3f-99c2-4402-b5ec-a92a0367664b},6: (not set) -> MultiString:{C18E2F7E-933D-4965-B7D1-1EEF228D2AF3}
+  HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render\{realtek}\FxProperties|{fc52a749-4be9-4510-896e-966ba6525980},3: (not set) -> Binary:11,0,0,0,1,0,0,0,255,255,0,0
+  HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render\{realtek}\FxProperties|{9c00eeed-edce-4cd8-ae08-cb05e8ef57a0},3: (not set) -> Binary:3,0,0,0,1,0,0,0,4,0,0,0
+  HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render\{realtek}\FxProperties|{1da5d803-d492-4edd-8c23-e0c0ffee7f0e},5: (not set) -> DWord:0
 [Disable search highlights]
   HKCU:\Software\Microsoft\Windows\CurrentVersion\SearchSettings|IsDynamicSearchBoxEnabled: (not set) -> DWord:0
   HKLM:\SOFTWARE\Policies\Microsoft\Windows\Windows Search|EnableDynamicContentInWSB: (not set) -> DWord:0

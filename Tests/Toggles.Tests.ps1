@@ -1,4 +1,4 @@
-# Turns every switch in the app on, on again, and off, using the real module code.
+﻿# Turns every switch in the app on, on again, and off, using the real module code.
 #   powershell -NoProfile -ExecutionPolicy Bypass -File Tests\Toggles.Tests.ps1
 # This PC is never changed: HKLM and HKCU are redirected to a throwaway key for this process,
 # backups go to a temp folder, and services, power plans, network adapters and so on are stand-ins.
@@ -148,6 +148,7 @@ function netsh {
     elseif ($line -match '^int tcp set global autotuninglevel=(disabled|highlyrestricted|restricted|normal|experimental)$') { $script:net.Window = $Matches[1] }
     else { throw "netsh stand-in: $line" } }
 function ipconfig { }
+function Restart-Service { [CmdletBinding()] param($Name, [switch]$Force) $script:audioRestarts++ }
 function Clear-DnsClientCache { [CmdletBinding()] param() }
 function Resolve-DnsName { [CmdletBinding()] param($Name, $Type, $Server, [switch]$DnsOnly, [switch]$NoHostsFile, [switch]$QuickTimeout) if ($Server -ne '1.1.1.1') { Start-Sleep -Milliseconds 25 }; 'ok' }
 function Get-DnsClientServerAddress { [CmdletBinding()] param($InterfaceIndex, $AddressFamily) [pscustomobject]@{ ServerAddresses = @($script:net.Dns) } }
@@ -197,6 +198,20 @@ function Reset-Pc {
     foreach ($v in @(@('Mouse', 'MouseSpeed', '1'), @('Mouse', 'MouseThreshold1', '6'), @('Mouse', 'MouseThreshold2', '10'), @('Mouse', 'MouseHoverTime', '400'), @('Keyboard', 'KeyboardSpeed', '20'), @('Desktop', 'MenuShowDelay', '400'), @('Desktop\WindowMetrics', 'MinAnimate', '1'))) { New-ItemProperty "HKCU:\Control Panel\$($v[0])" -Name $v[1] -Value $v[2] -Force | Out-Null }
     foreach ($v in @(@('HKLM:\Software', 'LGHUB'), @('HKLM:\Software', 'iCUE'), @('HKLM:\Software\WOW6432Node', 'Razer Synapse'), @('HKLM:\Software\WOW6432Node', 'Adobe Creative Cloud'), @('HKLM:\Software', 'SecurityHealth'))) { $k = "$($v[0])\Microsoft\Windows\CurrentVersion\Run"; if (!(Test-Path $k)) { New-Item $k -Force | Out-Null }; New-ItemProperty $k -Name $v[1] -Value "%ProgramFiles%\$($v[1]).exe" -PropertyType ExpandString -Force | Out-Null }
     foreach ($v in 'Mozilla-Firefox-308046B0AF4A39CB', 'Streamlabs Desktop', 'SteelSeriesGG', 'Spotify', 'Medal', 'WallpaperEngine', 'Steam', 'OneDrive', 'Discord') { New-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name $v -Value "`"C:\$v.exe`"" -Force | Out-Null }
+    # Sound devices: a headset with Windows' effects but "Disable all enhancements" ticked, a Realtek output whose
+    # driver hides the option, and an unplugged device that must be left alone.
+    $render = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render'
+    foreach ($dev in @(@('{headset}', 1, 'Headset'), @('{realtek}', 1, 'Speakers'), @('{unplugged}', 4, 'Old speakers'))) {
+        New-Item "$render\$($dev[0])\Properties" -Force | Out-Null; New-Item "$render\$($dev[0])\FxProperties" -Force | Out-Null
+        New-ItemProperty "$render\$($dev[0])" -Name DeviceState -Value $dev[1] -PropertyType DWord -Force | Out-Null
+        New-ItemProperty "$render\$($dev[0])\Properties" -Name '{a45c254e-df1c-4efd-8020-67d146a850e0},2' -Value $dev[2] -Force | Out-Null
+    }
+    $fx = '{d04e05a6-594b-4fb6-a80d-01af5eed7d1d}'
+    New-ItemProperty "$render\{headset}\FxProperties" -Name "$fx,5" -Value '{C9453E73-8C5C-4463-9984-AF8BAB2F5447}' -Force | Out-Null
+    New-ItemProperty "$render\{headset}\FxProperties" -Name '{1da5d803-d492-4edd-8c23-e0c0ffee7f0e},5' -Value 1 -PropertyType DWord -Force | Out-Null
+    foreach ($v in @(@(13, '{DA2C9ECE-7418-4906-B4FA-0A00B3EB88AA}'), @(14, '{A296D363-EE83-4af9-9BE7-729C1296150A}'), @(15, '{A29EB043-6CE2-4ee2-B38C-F58719E0D88F}'))) { New-ItemProperty "$render\{realtek}\FxProperties" -Name "$fx,$($v[0])" -Value $v[1] -Force | Out-Null }
+    New-ItemProperty "$render\{realtek}\FxProperties" -Name '{d3993a3f-99c2-4402-b5ec-a92a0367664b},5' -Value ([string[]]@('{C18E2F7E-933D-4965-B7D1-1EEF228D2AF3}')) -PropertyType MultiString -Force | Out-Null
+    New-ItemProperty "$render\{unplugged}\FxProperties" -Name "$fx,13" -Value '{DA2C9ECE-7418-4906-B4FA-0A00B3EB88AA}' -Force | Out-Null
 }
 
 function Get-PcState {
@@ -242,10 +257,10 @@ try {
             if ($s.On -like '*Wifi*') { $script:nic = 'Wi-Fi' }
             if ($pass -ne 'default settings') {
                 # The same values, but holding something else, so a restore to Windows defaults is caught.
-                foreach ($c in $expected | Where-Object { $_.Item -match '^HK' -and $_.Item -notmatch '\\Services\\[^\\]+\|Start$|\\Run\|' }) {
+                foreach ($c in $expected | Where-Object { $_.Item -match '^HK' -and $_.To -ne '(not set)' -and $_.Item -notmatch '\\Services\\[^\\]+\|Start$|\\Run\|' }) {
                     $path, $name = $c.Item -split '\|', 2
                     Confirm-OrbitRegKey $path
-                    $old = if ($c.To -match '^DWord') { 7 } else { 'before' }
+                    $old = if ($c.To -match '^DWord') { 7 } elseif ($c.To -match '^Binary') { [byte[]]@(7) } elseif ($c.To -match '^MultiString') { [string[]]@('before') } else { 'before' }
                     New-ItemProperty -LiteralPath $path -Name $name -Value $old -PropertyType ($c.To -split ':')[0] -Force | Out-Null
                 }
             }

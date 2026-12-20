@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
@@ -19,6 +19,7 @@ public sealed record SlxdeUpdate(
     string DownloadUrl,
     string? ChecksumUrl,
     string? Sha256,
+    string? SignatureUrl,
     long ExpectedSize,
     string ReleaseNotes);
 
@@ -28,6 +29,16 @@ public static partial class UpdateService
         "https://api.github.com/repos/7SLXDE/Slxde-Gaming-Optimizer/releases/latest";
     private const string InstallerAssetName = "Orbit-Tune-Setup.exe";
     private const string ChecksumAssetName = InstallerAssetName + ".sha256";
+    private const string SignatureAssetName = InstallerAssetName + ".sig";
+
+    // Orbit Tune's update-signing public keys (P-256, X||Y). The private keys never leave
+    // Sam's PC (main) and an offline USB stick (backup); a release must be signed with one,
+    // so even someone with access to the GitHub account cannot ship a fake update.
+    private static readonly string[] ReleasePublicKeys =
+    {
+        "ZYpwRB0tILA1/cAGnG504Hv0i/3/I8zrDA805NwXZoG5M/jcMWG8aLIb0Ae9GPwYYCt0i5RaHkOFZmoLfQdQxA==",
+        "cJOZPcSzhs2LWpEj7/qGvhR2NatDyPbmSUdO5cX9Koua7Cvb1P0ogeHBzix/8onKupHY0bjC7eHuE4RmveT8NA==",
+    };
 
     private static readonly HttpClient Client = CreateClient();
 
@@ -56,6 +67,7 @@ public static partial class UpdateService
 
         string? downloadUrl = null;
         string? checksumUrl = null;
+        string? signatureUrl = null;
         string? sha256 = null;
         long expectedSize = 0;
 
@@ -82,6 +94,10 @@ public static partial class UpdateService
             {
                 checksumUrl = assetUrl;
             }
+            else if (string.Equals(assetName, SignatureAssetName, StringComparison.OrdinalIgnoreCase))
+            {
+                signatureUrl = assetUrl;
+            }
         }
 
         if (string.IsNullOrWhiteSpace(downloadUrl))
@@ -94,6 +110,10 @@ public static partial class UpdateService
         {
             ValidateGitHubDownloadUrl(checksumUrl);
         }
+        if (!string.IsNullOrWhiteSpace(signatureUrl))
+        {
+            ValidateGitHubDownloadUrl(signatureUrl);
+        }
 
         var releaseNotes = root.TryGetProperty("body", out var bodyProperty)
             ? bodyProperty.GetString() ?? string.Empty
@@ -105,6 +125,7 @@ public static partial class UpdateService
             downloadUrl,
             checksumUrl,
             NormaliseSha256(sha256),
+            signatureUrl,
             expectedSize,
             releaseNotes.Trim());
     }
@@ -183,6 +204,18 @@ public static partial class UpdateService
                 {
                     throw new InvalidOperationException("The downloaded installer failed its security check.");
                 }
+
+                if (string.IsNullOrWhiteSpace(update.SignatureUrl))
+                {
+                    throw new InvalidOperationException(
+                        "This update has not been signed yet, so it was not installed. Try again in a little while.");
+                }
+                var signatureText = (await Client.GetStringAsync(update.SignatureUrl, cancellationToken)).Trim();
+                if (!IsSignedRelease(update.Version, actualDigest, signatureText))
+                {
+                    throw new InvalidOperationException(
+                        "The update's signature is not from Orbit Tune, so it was not installed.");
+                }
             }
 
             File.Move(partialPath, finalPath, overwrite: true);
@@ -255,11 +288,33 @@ public static partial class UpdateService
         return trimmed.Length == 64 && Sha256Regex().IsMatch(trimmed) ? trimmed.ToUpperInvariant() : null;
     }
 
+    internal static bool IsSignedRelease(Version version, string sha256Hex, string signatureBase64)
+    {
+        byte[] signature;
+        try { signature = Convert.FromBase64String(signatureBase64); }
+        catch (FormatException) { return false; }
+        var message = Encoding.UTF8.GetBytes($"OrbitTune-update|{version}|{sha256Hex.ToLowerInvariant()}");
+        foreach (var key in ReleasePublicKeys)
+        {
+            var point = Convert.FromBase64String(key);
+            using var ecdsa = ECDsa.Create(new ECParameters
+            {
+                Curve = ECCurve.NamedCurves.nistP256,
+                Q = new ECPoint { X = point[..32], Y = point[32..] }
+            });
+            if (ecdsa.VerifyData(message, signature, HashAlgorithmName.SHA256)) return true;
+        }
+        return false;
+    }
+
     private static void ValidateGitHubDownloadUrl(string value)
     {
+        // Release files must come from this account's own GitHub releases.
         if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) ||
             uri.Scheme != Uri.UriSchemeHttps ||
-            !uri.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase))
+            !uri.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase) ||
+            !uri.AbsolutePath.StartsWith("/7SLXDE/", StringComparison.OrdinalIgnoreCase) ||
+            !uri.AbsolutePath.Contains("/releases/download/", StringComparison.OrdinalIgnoreCase))
         {
             throw new InvalidOperationException("The release contains an invalid download address.");
         }

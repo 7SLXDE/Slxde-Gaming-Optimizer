@@ -1011,10 +1011,7 @@ function Invoke-OrbitInternalFc27Config {
 
 function Restore-GuiLatestGameConfigBackup {
     try {
-        $Roots = @(
-            (Get-SlxdeGameConfigBackupRoot),
-            (Join-Path $env:ProgramData "Slxde Gaming Optimizer\GameConfigBackups")
-        ) | Select-Object -Unique
+        $Roots = @(Get-SlxdeGameConfigBackupRoot)
         $Latest = $Roots | ForEach-Object {
             Get-ChildItem -Path $_ -File -Recurse -ErrorAction SilentlyContinue |
                 Where-Object {

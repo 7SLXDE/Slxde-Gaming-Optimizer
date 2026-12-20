@@ -9,7 +9,7 @@ $Root = Split-Path -Parent $PSScriptRoot
 $Project = Join-Path $Root "Gui\SlxdeOptimizer.App\SlxdeOptimizer.App.csproj"
 $PublishDir = Join-Path $Root "artifacts\publish"
 $InstallerDir = Join-Path $Root "artifacts\installer"
-$InstallerScript = Join-Path $PSScriptRoot "SLXDE-OPTI.iss"
+$InstallerScript = Join-Path $PSScriptRoot "OrbitTune.iss"
 [xml]$ProjectXml = Get-Content -LiteralPath $Project
 $Version = ([string]($ProjectXml.Project.PropertyGroup | ForEach-Object { $_.Version } | Where-Object { $_ } | Select-Object -First 1)).Trim()
 if ([string]::IsNullOrWhiteSpace($Version)) {

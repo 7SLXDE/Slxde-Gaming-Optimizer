@@ -1,4 +1,4 @@
-using SlxdeOptimizer.App.Services;
+﻿using SlxdeOptimizer.App.Services;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -13,33 +13,15 @@ public partial class ToolsWindow : Window
 {
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
     private readonly PowerShellRunner _runner;
-    private readonly NetworkLabService _networkService = new();
     private readonly List<AutorunItem> _autoruns = new();
-    private readonly List<NetworkTestResult> _networkResults = new();
-    private NetworkTestResult? _networkBaseline;
 
-    // Tabs: 0 = Autoruns, 1 = Storage, 2 = Internet quality test.
+    // Tabs: 0 = Autoruns, 1 = Storage. (The internet test now lives in the main window.)
     public ToolsWindow(PowerShellRunner runner, int selectedTab = 0)
     {
         _runner = runner;
         InitializeComponent();
         WindowTitleBarService.Apply(this);
         LabTabs.SelectedIndex = Math.Clamp(selectedTab, 0, LabTabs.Items.Count - 1);
-        Loaded += ToolsWindow_Loaded;
-    }
-
-    private async void ToolsWindow_Loaded(object sender, RoutedEventArgs e)
-    {
-        string adapterJson = await _runner.RunScriptAsync("Get-SlxdeNetworkLabAdapter", 30);
-        NetworkAdapterInfo? adapter = TryDeserialize<NetworkAdapterInfo>(adapterJson);
-        if (adapter is null)
-        {
-            TxtNetworkAdapter.Text = "Active adapter unavailable";
-            TxtNetworkDecision.Text = "Orbit Tune could not identify the active adapter, but you can still run the internet quality test.";
-            return;
-        }
-
-        TxtNetworkAdapter.Text = $"{adapter.Name} · {adapter.LinkSpeed}";
     }
 
     private async void ScanAutoruns_Click(object sender, RoutedEventArgs e)
@@ -192,38 +174,6 @@ public partial class ToolsWindow : Window
         SlxdeDialog.Show(this, result, "Component Store Clean-up", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
-    private async void RunNetworkBaseline_Click(object sender, RoutedEventArgs e)
-    {
-        SetBusy(BtnNetworkBaseline, true, "Testing internet quality...");
-        try
-        {
-            _networkBaseline = await _networkService.RunAsync(TxtPingTarget.Text.Trim(), GetSelectedTag(CmbNetworkSamples, 20), "Internet test");
-            _networkResults.Clear(); _networkResults.Add(_networkBaseline);
-            DgNetworkResults.ItemsSource = null; DgNetworkResults.ItemsSource = _networkResults;
-            DgNetworkResults.Visibility = Visibility.Visible;
-            string bloat = _networkBaseline.BufferbloatMs.ToString("+0.0;-0.0;0.0", System.Globalization.CultureInfo.InvariantCulture);
-            string lossNote = _networkBaseline.LostPingCount switch
-            {
-                0 => "No ping replies were lost.",
-                1 => "One ping reply was lost; repeat the test before treating that as persistent packet loss.",
-                _ => $"{_networkBaseline.LostPingCount} ping replies were lost; repeat the test, ideally over Ethernet, because persistent loss can disrupt games and voice chat."
-            };
-            TxtNetworkDecision.Text = $"Bufferbloat grade {_networkBaseline.BufferbloatGrade} · {bloat} ms added under download load. " +
-                                      $"Idle ping {_networkBaseline.IdlePingMs:N1} ms, loaded ping {_networkBaseline.LoadedPingMs:N1} ms, " +
-                                      $"jitter {_networkBaseline.JitterMs:N1} ms and download {_networkBaseline.ThroughputMbps:N1} Mbps. " +
-                                      $"Result: {_networkBaseline.Grade}. {lossNote}";
-            SetStatus("Internet quality test complete");
-        }
-        catch (Exception ex) { ShowError(ex.Message, "Internet Quality Test"); }
-        finally { SetBusy(BtnNetworkBaseline, false, "Ready"); }
-    }
-
-    private void SetBusy(Button button, bool busy, string status)
-    {
-        button.IsEnabled = !busy;
-        SetStatus(status);
-    }
-
     private void SetStatus(string text) => TxtLabStatus.Text = text;
     private void ShowError(string message, string title)
     {
@@ -231,23 +181,12 @@ public partial class ToolsWindow : Window
         SlxdeDialog.Show(this, message, title, MessageBoxButton.OK, MessageBoxImage.Error);
     }
 
-    private static int GetSelectedTag(ComboBox comboBox, int fallback)
-    {
-        return comboBox.SelectedItem is ComboBoxItem item && int.TryParse(item.Tag?.ToString(), out int value) ? value : fallback;
-    }
     private static string QuotePowerShell(string value) => $"'{value.Replace("'", "''", StringComparison.Ordinal)}'";
 
     private static T? TryDeserialize<T>(string json)
     {
         try { return JsonSerializer.Deserialize<T>(json, JsonOptions); }
         catch { return default; }
-    }
-
-    private sealed class NetworkAdapterInfo
-    {
-        public string Name { get; set; } = string.Empty;
-        public string LinkSpeed { get; set; } = string.Empty;
-        public List<string> SupportedChanges { get; set; } = new();
     }
 
     private sealed class AutorunItem

@@ -1,4 +1,4 @@
-# =====================================================
+﻿# =====================================================
 # Core.ps1
 # =====================================================
 
@@ -6,7 +6,7 @@ function Show-Banner {
     Clear-Host
     Write-Host ""
     Write-Host "=============================================================" -ForegroundColor Cyan
-    Write-Host "                 Orbit Tune 0.23.3.81" -ForegroundColor Green
+    Write-Host "                 Orbit Tune 0.23.3.83" -ForegroundColor Green
     Write-Host "=============================================================" -ForegroundColor Cyan
     Write-Host ""
 }
@@ -28,9 +28,48 @@ function Confirm-OrbitRegKey {
 # if it did not exist before. Values are given as 'RegistryPath|ValueName'.
 # -----------------------------------------------------
 
+# Per-account backups live in the admin-only ProgramData folder. Older builds kept them in
+# %LOCALAPPDATA%, which any program the user runs can edit; they are moved over once.
+function Get-OrbitUserBackupDir {
+    $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    $dir = Join-Path $env:ProgramData "Orbit Tune\Backups\Users\$sid"
+    $marker = Join-Path $dir '.moved-from-user-folder'
+    if ((Test-Path -LiteralPath $dir) -and (Test-Path -LiteralPath $marker)) { return $dir }
+
+    # Several scripts start at once when the app opens; only one moves the old backups.
+    $lock = New-Object System.Threading.Mutex($false, "Global\OrbitTuneBackupMove-$sid")
+    $owned = $false
+    try {
+        try { $owned = $lock.WaitOne(30000) } catch [System.Threading.AbandonedMutexException] { $owned = $true }
+        New-Item -ItemType Directory -Path $dir -Force -ErrorAction Stop | Out-Null
+        if (!(Test-Path -LiteralPath $marker)) {
+            $ok = $true
+            foreach ($old in @((Join-Path $env:LOCALAPPDATA 'Orbit Tune\Backups'), (Join-Path $env:LOCALAPPDATA 'Orbit Tune\Game Profiles'))) {
+                if (!(Test-Path -LiteralPath $old)) { continue }
+                $target = if ($old -like '*Game Profiles') { Join-Path $dir 'Game Profiles' } else { $dir }
+                foreach ($file in Get-ChildItem -LiteralPath $old -File -Recurse -Force) {
+                    try {
+                        $dest = Join-Path $target $file.FullName.Substring($old.Length).TrimStart('\')
+                        if (Test-Path -LiteralPath $dest) { continue }   # never replace a newer backup
+                        New-Item -ItemType Directory -Path (Split-Path $dest) -Force | Out-Null
+                        Copy-Item -LiteralPath $file.FullName -Destination $dest -ErrorAction Stop
+                    }
+                    catch { $ok = $false; Write-Log "Could not move backup $($file.FullName): $($_.Exception.Message)" 'WARN' }
+                }
+                if ($ok) { Remove-Item -LiteralPath $old -Recurse -Force -ErrorAction SilentlyContinue }
+            }
+            # Written only once everything has moved, so an interrupted move is retried next time.
+            if ($ok) { Set-Content -LiteralPath $marker -Value (Get-Date).ToString('o') -Encoding ASCII -ErrorAction Stop }
+        }
+    }
+    catch { Write-Log "Could not finish moving old backups: $($_.Exception.Message)" 'WARN' }   # retried next time
+    finally { if ($owned) { $lock.ReleaseMutex() }; $lock.Dispose() }
+    $dir
+}
+
 function Get-OrbitSettingBackupPath {
     param([Parameter(Mandatory = $true)][string]$Name)
-    $directory = Join-Path $env:LOCALAPPDATA 'Orbit Tune\Backups\Settings'
+    $directory = Join-Path (Get-OrbitUserBackupDir) 'Settings'
     New-Item -ItemType Directory -Path $directory -Force | Out-Null
     return (Join-Path $directory "$Name.json")
 }

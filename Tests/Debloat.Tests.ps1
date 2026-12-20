@@ -23,6 +23,8 @@ $id = 'OrbitTuneTest-' + [guid]::NewGuid().ToString('N')
 $sandbox = "HKCU:\Software\$id"
 $oldLocal = $env:LOCALAPPDATA
 $env:LOCALAPPDATA = Join-Path ([IO.Path]::GetTempPath()) $id
+$oldProgramData = $env:ProgramData
+$env:ProgramData = Join-Path $env:LOCALAPPDATA 'ProgramData'
 function Snapshot {
     $out = foreach ($key in @(Get-ChildItem -LiteralPath $sandbox -Recurse -ErrorAction SilentlyContinue)) {
         foreach ($name in $key.GetValueNames()) { "$($key.Name)|$name|$($key.GetValueKind($name))|$($key.GetValue($name))" }
@@ -86,4 +88,5 @@ finally {
         Remove-Item -LiteralPath $env:LOCALAPPDATA -Recurse -Force -ErrorAction SilentlyContinue
     }
     $env:LOCALAPPDATA = $oldLocal
+    $env:ProgramData = $oldProgramData
 }

@@ -1,4 +1,4 @@
-using SlxdeOptimizer.App.Services;
+﻿using SlxdeOptimizer.App.Services;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -27,9 +27,11 @@ public partial class GameProfileWindow : Window
     }
 
     private IReadOnlyList<GameExecutableCandidate> _games = Array.Empty<GameExecutableCandidate>();
+    // Kept in the admin-only data folder (per Windows account), not the user's own folder,
+    // because restoring a profile writes to HKLM.
     private static string ProfilesDirectory => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "Orbit Tune", "Game Profiles");
+        Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Orbit Tune", "Backups", "Users",
+        System.Security.Principal.WindowsIdentity.GetCurrent().User?.Value ?? "unknown", "Game Profiles");
 
     public GameProfileWindow()
     {

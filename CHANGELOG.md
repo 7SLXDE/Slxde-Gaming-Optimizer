@@ -1,3 +1,21 @@
+## 0.23.3.83 — Sound, storage and internet test
+
+- Quality of Life: new Sound group with Loudness Equalisation. Evens out game volume so footsteps and other quiet sounds come through, and switches Windows' sound enhancements back on. On devices whose driver hides the option, Microsoft's effects are added. Everything is backed up and restored exactly when switched off; Windows Audio restarts so it applies straight away.
+- Windows: Disable last-access timestamps and Disable 8.3 short file names (the `fsutil disablelastaccess 1` / `disable8dot3 1` settings).
+- Optimise DNS: clear message when a VPN (or a network that blocks outside DNS) stops the test, and no leftover backup after a failed attempt.
+- Internet quality test now opens inside the app in the app's own design, instead of the separate Tools window.
+- New logo (the website's planet) on the welcome screen and sidebar. Welcome screen simplified: logo with a soft glow, name, one line and a Get started button.
+- Continue to Orbit no longer flashes the app, hides it and animates it in again; it now animates in once as the welcome screen fades.
+- Loudness Equalisation fixed: it failed with "Windows would not let Orbit Tune change your sound devices" because Windows only lets apps set values on sound devices, not full access.
+- App Optimiser cards now have banners like Game Configs: big centred logo, brand glow, faded logo on the right.
+- Small text (cleaner sizes, card notes, hints) is a little bigger and brighter so it can be read.
+- Taskbar battery: no rings; new headset and mouse icons coloured by charge level.
+- Security: backups and saved states now live only in an admin-only folder (ProgramData\Orbit Tune), which Orbit locks down on start. Before, some sat in your user folder, where any program could edit them, and Orbit would write them back with admin rights. Existing backups are moved over once.
+- Security: updates must carry a signature from Orbit Tune's own key, so a fake installer can't be pushed out even through the GitHub account. Downloads must also come from Orbit Tune's own GitHub releases.
+- Support: Settings has a Help and support row with orbittunesupport@gmail.com.
+- Tidy-up: removed the unused Internet tab from the Tools window (the test lives in the main window now), old SLXDE-era images, old backup-folder lookups and leftover names.
+- Live performance graph: straight, glowing lines and a scale that fits the readings (25 / 50 / 75 / 100%) instead of a wavy line squashed at the bottom.
+
 ## 0.23.3.81 — Release of the 0.23.3.79 changes
 
 - Same app as 0.23.3.79, below. The 0.23.3.79 and 0.23.3.80 release builds did not publish: the release step read the app version with a trailing space after a second settings block was added to the project file. Fixed.
@@ -27,7 +45,7 @@
   - Shows on laptops and PCs that also have built-in Intel or AMD graphics, and is undone by Restore Windows defaults.
 - **AMD driver switches removed for now.** If you had any on, use Restore Windows defaults for recording and overlay, and AMD Software for the rest.
 - **Smoother launch:** the opening animation now waits until the window is visible, and background checks wait until it has finished.
-- **18 new Debloat options**, all with exact undo: Recall and Windows AI, location, online speech, File Explorer ads, Start menu account prompts, folder type scanning, classic right-click menu, Explorer Home and Gallery, compatibility scans, map downloads, device companion apps, notification pop-ups, Storage Sense, motherboard auto-installers, device install pop-ups, error reporting, Insider and demo services, search indexing. Inspired by Chris Titus Tech's WinUtil (MIT licence).
+- **18 new Debloat options**, all with exact undo: Recall and Windows AI, location, online speech, File Explorer ads, Start menu account prompts, folder type scanning, classic right-click menu, Explorer Home and Gallery, compatibility scans, map downloads, device companion apps, notification pop-ups, Storage Sense, motherboard auto-installers, device install pop-ups, error reporting, Insider and demo services, search indexing.
 
 ## 0.23.3.78 — First public build of the 0.23.3 line
 
@@ -391,7 +409,7 @@ Version alignment, missing toggles/state wiring, diagnostic-card cleanup, CPU Bo
 - Aligned the Quick actions panel exactly with the performance monitor.
 - Reduced graph noise with a wider moving average and a calmer minimum scale.
 - Replaced Quick actions with a live system overview containing usage, hardware and active-change information.
-- Rebuilt the chart with clean percentage guides, twelve averaged data points and a restrained Lovable-style line.
+- Rebuilt the chart with clean percentage guides, twelve averaged data points and a restrained line.
 
 ## 0.23.3.23
 

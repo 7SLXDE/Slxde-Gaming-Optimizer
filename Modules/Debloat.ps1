@@ -1,4 +1,4 @@
-# =====================================================
+﻿# =====================================================
 # Debloat.ps1
 # Debloat page options with exact, per-option backups.
 # Every option records the state it changes before the first change (re-applying
@@ -98,7 +98,6 @@ function Get-OrbitDebloatDefinitions {
         # Same backup as the "Prevent signed-in restarts" toggle, which records both values.
         'NoAutoRestart' = @{ Backup = 'no-auto-restart'; ExtraBackupValues = @('HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU|AUPowerManagement'); Registry = @(
             (New-OrbitDebloatReg 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU' 'NoAutoRebootWithLoggedOnUsers' 1)) }
-        # The options below cover the same ground as Chris Titus Tech's WinUtil (MIT licence).
         'WindowsAIOff' = @{ Registry = @(
             (New-OrbitDebloatReg 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsAI' 'DisableAIDataAnalysis' 1),
             (New-OrbitDebloatReg 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsAI' 'DisableClickToDo' 1),

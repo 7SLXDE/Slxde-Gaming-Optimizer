@@ -1,4 +1,4 @@
-// Orbit Tune taskbar battery display. Built with the C# compiler included in Windows (C# 5).
+﻿// Orbit Tune taskbar battery display. Built with the C# compiler included in Windows (C# 5).
 //
 // Runs as the normal user, never as administrator. It asks the separately installed BatteryHub /
 // Wireless Battery app (by krisgfx) for battery levels through that app's documented --json and
@@ -176,7 +176,7 @@ namespace OrbitTune.Battery
 
         public static Bitmap Draw(IList<Device> devices, int height, float scale, bool light, bool hover)
         {
-            const float ring = 25, pad = 9, gap = 6, between = 15, boltWidth = 11;
+            const float ring = 18, pad = 9, gap = 5, between = 14, boltWidth = 11;
             var ink = light ? Color.FromArgb(27, 27, 27) : Color.White;
             using (var number = new Font(TextFont, 13.5f, FontStyle.Regular, GraphicsUnit.Pixel))
             using (var icons = new FontFamily(IconFont))
@@ -219,12 +219,10 @@ namespace OrbitTune.Battery
                         bool dim = d.Asleep || !d.Connected || DateTime.UtcNow - d.Seen > TimeSpan.FromMinutes(3);
                         int alpha = dim ? 130 : 255;
                         var tone = Tone(d, light);
-                        var circle = new RectangleF(x + 1.25f, middle - ring / 2 + 1.25f, ring - 2.5f, ring - 2.5f);
-                        using (var track = new Pen(Color.FromArgb(light ? 38 : 46, ink), 2.3f)) g.DrawEllipse(track, circle);
-                        if (d.Percent > 0)
-                            using (var level = new Pen(Color.FromArgb(alpha, tone), 2.3f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
-                                g.DrawArc(level, circle, -90, 3.6f * d.Percent);
-                        Glyph(g, icons, Glyphs.ContainsKey(d.Kind) ? Glyphs[d.Kind] : Glyphs["other"], 12.5f, x + ring / 2, middle, Color.FromArgb(alpha, ink));
+                        // The device icon itself carries the level colour; no ring around it.
+                        var iconColor = Color.FromArgb(alpha, d.Percent < 0 ? ink : tone);
+                        if (!DrawDevice(g, d.Kind, x + ring / 2, middle, iconColor))
+                            Glyph(g, icons, Glyphs.ContainsKey(d.Kind) ? Glyphs[d.Kind] : Glyphs["other"], 14.5f, x + ring / 2, middle, iconColor);
                         x += ring + gap;
 
                         using (var path = new GraphicsPath())
@@ -247,6 +245,39 @@ namespace OrbitTune.Battery
                 }
                 return bitmap;
             }
+        }
+
+        // Hand-drawn headset and mouse: filled shapes read better at taskbar size than thin font glyphs.
+        private static bool DrawDevice(Graphics g, string kind, float cx, float cy, Color color)
+        {
+            if (kind == "headset")
+            {
+                using (var band = new Pen(color, 2.1f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+                    g.DrawArc(band, cx - 7.2f, cy - 8.2f, 14.4f, 14.4f, 180, 180);
+                using (var brush = new SolidBrush(color))
+                {
+                    using (var left = Rounded(new RectangleF(cx - 8.6f, cy - 1.6f, 5.0f, 8.6f), 2.2f)) g.FillPath(brush, left);
+                    using (var right = Rounded(new RectangleF(cx + 3.6f, cy - 1.6f, 5.0f, 8.6f), 2.2f)) g.FillPath(brush, right);
+                }
+                return true;
+            }
+            if (kind == "mouse")
+            {
+                var body = new RectangleF(cx - 5.4f, cy - 8.2f, 10.8f, 16.4f);
+                using (var outline = Rounded(body, 5.2f))
+                using (var pen = new Pen(color, 1.9f))
+                    g.DrawPath(pen, outline);
+                using (var brush = new SolidBrush(color))
+                using (var wheel = Rounded(new RectangleF(cx - 1.0f, cy - 5.6f, 2.0f, 4.2f), 1.0f))
+                    g.FillPath(brush, wheel);
+                using (var split = new Pen(Color.FromArgb(color.A * 3 / 5, color), 1.2f))
+                {
+                    g.DrawLine(split, cx, body.Y + 1, cx, cy - 5.8f);
+                    g.DrawLine(split, body.X + 1, cy - 0.2f, body.Right - 1, cy - 0.2f);
+                }
+                return true;
+            }
+            return false;
         }
 
         private static Color Tone(Device d, bool light)

@@ -1,4 +1,4 @@
-# =====================================================
+﻿# =====================================================
 # BackupRestore.ps1
 # Backup / Restore system for Orbit Tune
 # =====================================================
@@ -14,10 +14,7 @@ function Get-SlxdeBackupRoot {
 }
 
 function Get-SlxdeLatestBackup {
-    $Roots = @(
-        (Get-SlxdeBackupRoot),
-        (Join-Path $env:ProgramData "Slxde Gaming Optimizer\Backups")
-    ) | Select-Object -Unique
+    $Roots = @(Get-SlxdeBackupRoot)
 
     $Latest = $Roots | ForEach-Object {
         Get-ChildItem -Path $_ -Directory -ErrorAction SilentlyContinue
@@ -61,7 +58,7 @@ function Backup-SlxdePowerPlan {
 
         if ($Line -match '([a-fA-F0-9\-]{36})') {
             $SlxdeGuid = $Matches[1]
-            powercfg /export (Join-Path $BackupDir "SLXDE-PowerPlan.pow") $SlxdeGuid | Out-Null
+            powercfg /export (Join-Path $BackupDir "OrbitTune-PowerPlan.pow") $SlxdeGuid | Out-Null
         }
 
         return "Success"
@@ -126,7 +123,7 @@ function New-SlxdeBackup {
             Created               = (Get-Date).ToString("yyyy-MM-dd HH:mm:ss")
             ComputerName          = $env:COMPUTERNAME
             User                  = $env:USERNAME
-            OptimizerVersion      = "0.23.3.81"
+            OptimizerVersion      = "0.23.3.83"
             BackupPath            = $BackupDir
         }
 
@@ -181,7 +178,8 @@ function Restore-SlxdePowerBackup {
     )
 
     try {
-        $PowerFile = Join-Path $BackupDir "SLXDE-PowerPlan.pow"
+        $PowerFile = Join-Path $BackupDir "OrbitTune-PowerPlan.pow"
+        if (!(Test-Path $PowerFile)) { $PowerFile = Join-Path $BackupDir "SLXDE-PowerPlan.pow" }   # backups made before the rename
 
         if (Test-Path $PowerFile) {
             powercfg /import $PowerFile | Out-Null

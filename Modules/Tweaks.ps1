@@ -1,4 +1,4 @@
-# =====================================================
+﻿# =====================================================
 # Tweaks.ps1
 # Gaming tweak actions
 # =====================================================
@@ -73,7 +73,7 @@ function Enable-HAGS {
 }
 
 function Get-OrbitWindowedOptimizationsBackupPath {
-    $Dir = Join-Path $env:LOCALAPPDATA 'Orbit Tune\Backups'
+    $Dir = (Get-OrbitUserBackupDir)
     New-Item -ItemType Directory -Path $Dir -Force | Out-Null
     return Join-Path $Dir 'windowed-optimisations.json'
 }

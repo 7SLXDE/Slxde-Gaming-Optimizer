@@ -1,4 +1,4 @@
-# =====================================================
+﻿# =====================================================
 # Restore.ps1
 # Restore / undo gaming tweaks
 # =====================================================
@@ -67,7 +67,7 @@ function Restore-WindowedOptimizationsDefault {
         Write-Log "Restoring Windowed Optimisations to the exact pre-Orbit state"
         $Path = "HKCU:\Software\Microsoft\DirectX\UserGpuPreferences"
         $Name = "DirectXUserGlobalSettings"
-        $BackupDir = Join-Path $env:LOCALAPPDATA 'Orbit Tune\Backups'
+        $BackupDir = (Get-OrbitUserBackupDir)
         $BackupPath = Join-Path $BackupDir 'windowed-optimisations.json'
 
         if (!(Test-Path -LiteralPath $BackupPath)) {

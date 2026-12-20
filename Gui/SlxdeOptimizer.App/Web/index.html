@@ -15,19 +15,11 @@
     <div class="welcome-card">
       <div class="welcome-logo" aria-hidden="true">
         <span class="welcome-glow"></span>
-        <span class="welcome-ring ring-a"></span>
-        <span class="welcome-ring ring-b"><i></i></span>
         <img src="orbit_tune_logo.png" alt="">
       </div>
-      <span class="welcome-kicker">FREE PC OPTIMISATION UTILITY</span>
       <h1 class="welcome-wordmark">Orbit Tune</h1>
-      <p>Clear, reversible controls for gaming performance, stability and everyday Windows use.</p>
-      <ul class="welcome-points">
-        <li>Every change can be undone</li>
-        <li>No account</li>
-        <li>All features free</li>
-      </ul>
-      <button class="welcome-continue" id="welcome-continue" type="button"><span class="welcome-shine" aria-hidden="true"></span>Continue to Orbit <span class="welcome-arrow">→</span></button>
+      <p>Free, reversible PC tuning for gaming.</p>
+      <button class="welcome-continue" id="welcome-continue" type="button"><span class="welcome-shine" aria-hidden="true"></span>Get started <span class="welcome-arrow">→</span></button>
     </div>
   </section>
   <div class="ambient ambient-a"></div><div class="ambient ambient-b"></div>
@@ -35,7 +27,7 @@
     <aside class="sidebar">
       <div class="brand">
         <img class="brand-mark" src="orbit_tune_logo.png" alt="Orbit Tune logo">
-        <div><strong>Orbit Tune</strong><span>Free PC Optimisation Utility · <b id="version">v0.23.3.81</b></span></div>
+        <div><strong>Orbit Tune</strong><span>Free PC Optimisation Utility · <b id="version">v0.23.3.83</b></span></div>
       </div>
 
       <nav id="navigation" aria-label="Orbit Tune pages"></nav>
@@ -66,6 +58,26 @@
       <div class="modal-icon" id="modal-icon">✓</div>
       <div class="modal-copy"><h2 id="modal-title">Change applied</h2><pre id="modal-message"></pre></div>
       <button class="modal-close" data-close-modal>Close</button>
+    </div>
+  </div>
+  <div id="net-modal" class="modal" hidden>
+    <div class="modal-backdrop" data-close-net></div>
+    <div class="modal-card net-card" role="dialog" aria-modal="true" aria-labelledby="net-title">
+      <div class="net-head">
+        <div><div class="eyebrow">CONNECTION CHECK</div><h2 id="net-title">Internet quality test</h2><p>Checks your ping, jitter, packet loss and bufferbloat. Orbit only measures, nothing is changed.</p></div>
+        <button class="net-x" data-close-net aria-label="Close">&times;</button>
+      </div>
+      <div class="net-controls">
+        <label class="net-field"><span>Test server</span><input id="net-target" value="1.1.1.1" spellcheck="false" autocomplete="off"></label>
+        <div class="net-field"><span>Test length</span><div class="net-seg" id="net-length"><button type="button" data-len="10">Short</button><button type="button" data-len="20" class="active">Normal</button><button type="button" data-len="40">Thorough</button></div></div>
+      </div>
+      <div class="net-adapter"><i></i><span id="net-adapter">Finding your connection&hellip;</span></div>
+      <div class="net-result" id="net-result" hidden>
+        <div class="net-grade"><div><small>Bufferbloat grade</small><strong id="net-bloat-grade">A</strong></div><div class="net-grade-copy"><b id="net-grade">Excellent</b><span id="net-grade-note"></span></div></div>
+        <div class="net-metrics" id="net-metrics"></div>
+      </div>
+      <p class="net-summary" id="net-summary">Takes under a minute. It downloads some data on purpose to see how your ping holds up while the connection is busy, so pause other downloads first.</p>
+      <button class="modal-close" id="net-run">Run internet test</button>
     </div>
   </div>
   <div id="caution-modal" class="modal" hidden>

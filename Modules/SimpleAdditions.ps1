@@ -1,4 +1,4 @@
-# Orbit Tune - simple EXM-inspired additions.
+﻿# Orbit Tune - simple additions.
 # These controls intentionally expose plain actions while keeping exact state backups underneath.
 
 function Get-OrbitSimpleBackupRoot {

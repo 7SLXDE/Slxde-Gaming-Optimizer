@@ -1,4 +1,4 @@
-# =====================================================
+﻿# =====================================================
 # GuiBridge.ps1
 # GUI-safe wrapper functions
 # These avoid console-only menu functions that pause or ask for typed input.
@@ -93,8 +93,6 @@ function Get-GuiLatestLog {
         $RepoRoot = Split-Path -Parent $PSScriptRoot
         $Candidates += Join-Path $RepoRoot "Logs"
         $Candidates += Join-Path $env:ProgramData "Orbit Tune\Logs"
-        $Candidates += Join-Path $env:ProgramData "Slxde Gaming Optimizer\Logs"
-        $Candidates += Join-Path $env:ProgramData "Slxde's Gaming Opti\Logs"
 
         foreach ($Dir in $Candidates) {
             if (!(Test-Path $Dir)) { continue }

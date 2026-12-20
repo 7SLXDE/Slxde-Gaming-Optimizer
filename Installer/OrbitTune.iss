@@ -4,7 +4,7 @@
 #define MyAppURL "https://orbittune.com"
 
 #ifndef MyAppVersion
-  #define MyAppVersion "0.23.3.81"
+  #define MyAppVersion "0.23.3.83"
 #endif
 
 #ifndef PublishDir

@@ -1,4 +1,4 @@
-# =====================================================
+﻿# =====================================================
 # SystemToolkit.ps1
 # Safe, documented Windows convenience and gaming controls.
 # Every apply action has a matching restore action.
@@ -19,7 +19,7 @@ function Set-OrbitRegString {
 # Save the real user/policy values for optional controls instead of assuming Windows defaults.
 function Get-OrbitOptionalControlBackupPath {
     param([ValidateSet('ceip','inking-data','keyboard-repeat')][string]$Name)
-    $dir = Join-Path $env:LOCALAPPDATA 'Orbit Tune\Backups'
+    $dir = (Get-OrbitUserBackupDir)
     New-Item -ItemType Directory -Path $dir -Force | Out-Null
     Join-Path $dir "optional-$Name.json"
 }
@@ -302,7 +302,7 @@ function Restore-GuiPerformanceSession {
 
 function Get-OrbitAppearanceSettingBackupPath {
     param([Parameter(Mandatory=$true)][string]$Name)
-    $dir = Join-Path $env:LOCALAPPDATA 'Orbit Tune\Backups'
+    $dir = (Get-OrbitUserBackupDir)
     New-Item -ItemType Directory -Path $dir -Force | Out-Null
     Join-Path $dir ("windows-appearance-{0}.json" -f $Name)
 }
@@ -390,7 +390,7 @@ function Restore-GuiAeroPeek {
 
 # Legacy restore support for builds up to v0.23.3.26. New builds never apply this bundled tweak.
 function Get-OrbitAppearanceBackupPath {
-    $dir = Join-Path $env:LOCALAPPDATA 'Orbit Tune\Backups'
+    $dir = (Get-OrbitUserBackupDir)
     New-Item -ItemType Directory -Path $dir -Force | Out-Null
     Join-Path $dir 'windows-appearance-safe-v3.json'
 }
@@ -566,6 +566,215 @@ function Restore-GuiAudioDucking {
     try {
         return Invoke-OrbitSettingRestore -Name 'audio-ducking' -Label 'audio ducking' -OnlyIfBackedUp:$OnlyIfBackedUp -Fallback {
             Remove-ItemProperty 'HKCU:\Software\Microsoft\Multimedia\Audio' 'UserDuckingPreference' -ErrorAction SilentlyContinue
+        }
+    }
+    catch { return "Failed: $($_.Exception.Message)" }
+}
+
+# Loudness Equalisation: Windows' own effect that evens out volume, so quiet game sounds (footsteps)
+# come up and loud ones (explosions) come down. It lives on the Enhancements tab, which many sound
+# drivers hide. Devices that already carry Microsoft's effects only need the option ticked; devices
+# that don't get Microsoft's effects attached (their driver's own effects are backed up and come back
+# when the switch is turned off).
+$script:OrbitAudioRender = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render'
+$script:OrbitLeqValue = '{fc52a749-4be9-4510-896e-966ba6525980},3'
+$script:OrbitLeqRelease = '{9c00eeed-edce-4cd8-ae08-cb05e8ef57a0},3'
+$script:OrbitSysFxOff = '{1da5d803-d492-4edd-8c23-e0c0ffee7f0e},5'
+$script:OrbitMsLfx = @('{62dc1a93-ae24-464c-a43e-452f824c4250}', '{C9453E73-8C5C-4463-9984-AF8BAB2F5447}')
+$script:OrbitFx = '{d04e05a6-594b-4fb6-a80d-01af5eed7d1d}'
+$script:OrbitFxModes = '{d3993a3f-99c2-4402-b5ec-a92a0367664b}'
+
+function Get-OrbitActiveSpeakers {
+    if (!(Test-Path $script:OrbitAudioRender)) { return @() }
+    @(Get-ChildItem $script:OrbitAudioRender -ErrorAction SilentlyContinue | Where-Object {
+        (Get-ItemProperty -LiteralPath $_.PSPath -Name DeviceState -ErrorAction SilentlyContinue).DeviceState -eq 1
+    } | ForEach-Object {
+        $fx = Join-Path $script:OrbitAudioRender "$($_.PSChildName)\FxProperties"
+        $name = (Get-ItemProperty -LiteralPath (Join-Path $script:OrbitAudioRender "$($_.PSChildName)\Properties") -Name '{a45c254e-df1c-4efd-8020-67d146a850e0},2' -ErrorAction SilentlyContinue).'{a45c254e-df1c-4efd-8020-67d146a850e0},2'
+        [pscustomobject]@{ Fx = $fx; Name = $(if ($name) { [string]$name } else { 'Audio device' }) }
+    })
+}
+
+function Test-OrbitHasMicrosoftEffects([string]$Fx) {
+    $key = Get-Item -LiteralPath $Fx -ErrorAction SilentlyContinue
+    if (!$key) { return $false }
+    foreach ($n in "$($script:OrbitFx),1", "$($script:OrbitFx),5") { if ([string]$key.GetValue($n) -in $script:OrbitMsLfx) { return $true } }
+    return $false
+}
+
+# Adds values to the backup without overwriting ones saved earlier, so a device plugged in later
+# is still backed up, and turning the switch off always returns the very first state.
+function Add-OrbitLoudnessBackup([string[]]$Values) {
+    $file = Get-OrbitSettingBackupPath -Name 'loudness-equalisation'
+    $saved = @()
+    if (Test-Path -LiteralPath $file) { $saved = @((Get-Content -LiteralPath $file -Raw | ConvertFrom-Json).Values) }
+    $known = @{}; foreach ($s in $saved) { $known["$($s.Path)|$($s.Name)"] = $true }
+    $new = @(foreach ($entry in $Values) {
+        if ($known[$entry]) { continue }
+        $path, $valueName = $entry -split '\|', 2
+        $key = Get-Item -LiteralPath $path -ErrorAction SilentlyContinue
+        $exists = [bool]($null -ne $key -and ($key.GetValueNames() -contains $valueName))
+        [pscustomobject]@{ Path = $path; Name = $valueName; Existed = $exists
+            Kind = if ($exists) { [string]$key.GetValueKind($valueName) } else { $null }
+            Value = if ($exists) { $key.GetValue($valueName, $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames) } else { $null } }
+    })
+    [pscustomobject]@{ Created = (Get-Date).ToString('o'); Values = @($saved) + $new } | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $file -Encoding UTF8
+}
+
+# Windows lets Administrators set and delete values under a sound device's FxProperties key, but
+# not create subkeys. PowerShell's registry commands ask for both, so they are refused. These open
+# the key asking only for what is allowed.
+function Open-OrbitFxKey([string]$Fx) {
+    $sub = $Fx -replace '^HKLM:\\', ''
+    $key = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey($sub, [Microsoft.Win32.RegistryKeyPermissionCheck]::ReadWriteSubTree,
+        [System.Security.AccessControl.RegistryRights]'SetValue, QueryValues, ReadKey')
+    if (!$key) { throw "Sound device key not found: $Fx" }
+    return $key
+}
+
+function Set-OrbitFxValue([string]$Fx, [string]$Name, $Value, [string]$Kind) {
+    $key = Open-OrbitFxKey $Fx
+    try { $key.SetValue($Name, $Value, [Microsoft.Win32.RegistryValueKind]$Kind) } finally { $key.Close() }
+}
+
+function Remove-OrbitFxValue([string]$Fx, [string]$Name) {
+    $key = Open-OrbitFxKey $Fx
+    try { if ($key.GetValueNames() -contains $Name) { $key.DeleteValue($Name) } } finally { $key.Close() }
+}
+
+function Restart-OrbitAudio {
+    try { Restart-Service -Name Audiosrv -Force -ErrorAction Stop; return $true }
+    catch { Write-Log "Could not restart Windows Audio: $($_.Exception.Message)" 'WARN'; return $false }
+}
+
+function Enable-GuiLoudnessEqualisation {
+    if (!(Assert-Admin)) { return 'Failed - run the app as Administrator' }
+    try {
+        $devices = Get-OrbitActiveSpeakers
+        if (!$devices.Count) { return 'Failed - no headphones or speakers were found. Plug them in and try again.' }
+        $done = @(); $added = @(); $failed = @()
+        foreach ($d in $devices) {
+            try {
+                if (!(Test-Path -LiteralPath $d.Fx)) { New-Item -Path $d.Fx -Force -ErrorAction Stop | Out-Null }
+                $hidden = !(Test-OrbitHasMicrosoftEffects $d.Fx)
+                $names = @($script:OrbitLeqValue, $script:OrbitLeqRelease, $script:OrbitSysFxOff)
+                $vendor = @(13, 14, 15, 19, 20, 7 | ForEach-Object { "$($script:OrbitFx),$_" })
+                if ($hidden) { $names += @(1, 2, 3, 5, 6 | ForEach-Object { "$($script:OrbitFx),$_" }) + $vendor + "$($script:OrbitFxModes),5" + "$($script:OrbitFxModes),6" }
+                Add-OrbitLoudnessBackup @($names | ForEach-Object { "$($d.Fx)|$_" })
+                if ($hidden) {
+                    # Composite and endpoint effect lists take priority over these, so the driver's own are moved aside.
+                    foreach ($v in $vendor) { Remove-OrbitFxValue $d.Fx $v }
+                    foreach ($p in @(@(1, '{62dc1a93-ae24-464c-a43e-452f824c4250}'), @(2, '{637c490d-eee3-4c0a-973f-371958802da2}'), @(3, '{5860E1C5-F95C-4a7a-8EC8-8AEF24F379A1}'), @(5, '{62dc1a93-ae24-464c-a43e-452f824c4250}'), @(6, '{637c490d-eee3-4c0a-973f-371958802da2}'))) {
+                        Set-OrbitFxValue $d.Fx "$($script:OrbitFx),$($p[0])" $p[1] 'String'
+                    }
+                    foreach ($n in 5, 6) { Set-OrbitFxValue $d.Fx "$($script:OrbitFxModes),$n" ([string[]]@('{C18E2F7E-933D-4965-B7D1-1EEF228D2AF3}')) 'MultiString' }
+                }
+                Set-OrbitFxValue $d.Fx $script:OrbitLeqValue ([byte[]](0x0b,0,0,0,1,0,0,0,0xff,0xff,0,0)) 'Binary'
+                if (!((Get-Item -LiteralPath $d.Fx).GetValueNames() -contains $script:OrbitLeqRelease)) {
+                    Set-OrbitFxValue $d.Fx $script:OrbitLeqRelease ([byte[]](3,0,0,0,1,0,0,0,4,0,0,0)) 'Binary'
+                }
+                # "Disable all enhancements" would switch it straight back off.
+                Set-OrbitFxValue $d.Fx $script:OrbitSysFxOff 0 'DWord'
+                if ($hidden) { $added += $d.Name } else { $done += $d.Name }
+            }
+            catch { $failed += $d.Name; Write-Log "Loudness Equalisation could not be set on $($d.Name): $($_.Exception.Message)" 'WARN' }
+        }
+        if (!($done.Count + $added.Count)) { return "Failed - Windows would not let Orbit Tune change your sound devices ($($failed -join ', '))." }
+        $restarted = Restart-OrbitAudio
+        Write-Log "Loudness Equalisation on: $(@($done + $added) -join ', ')$(if ($added) { " (effects added to $($added -join ', '))" })"
+        $text = "Success - Loudness Equalisation is on for $(@($done + $added) -join ', ')."
+        if ($added) { $text += " Windows' sound effects were added to $($added -join ', ') so the option could be used." }
+        if ($failed) { $text += " It could not be set on $($failed -join ', ')." }
+        if (!$restarted) { $text += ' Restart your PC to hear it.' }
+        return $text
+    }
+    catch { return "Failed: $($_.Exception.Message)" }
+}
+
+function Restore-GuiLoudnessEqualisation {
+    param([switch]$OnlyIfBackedUp)
+    if (!(Assert-Admin)) { return 'Failed - run the app as Administrator' }
+    try {
+        $file = Get-OrbitSettingBackupPath -Name 'loudness-equalisation'
+        if (Test-Path -LiteralPath $file) {
+            $failed = 0
+            foreach ($v in @((Get-Content -LiteralPath $file -Raw | ConvertFrom-Json).Values)) {
+                try {
+                    if (!(Test-Path -LiteralPath $v.Path)) { continue }   # device no longer exists
+                    if ([bool]$v.Existed) {
+                        $kind = [string]$v.Kind
+                        if ($kind -eq 'Binary') { $value = [byte[]]@($v.Value) }
+                        elseif ($kind -eq 'MultiString') { $value = [string[]]@($v.Value) }
+                        elseif ($kind -eq 'DWord') { $value = [int]$v.Value }
+                        else { $value = [string]$v.Value }
+                        Set-OrbitFxValue $v.Path $v.Name $value $v.Kind
+                    }
+                    else { Remove-OrbitFxValue $v.Path $v.Name }
+                }
+                catch { $failed++; Write-Log "Could not restore $($v.Name) on $($v.Path): $($_.Exception.Message)" 'WARN' }
+            }
+            if ($failed) { return "Failed - $failed sound setting(s) could not be put back. Your backup was kept, so you can try again." }
+            Remove-Item -LiteralPath $file -Force
+            [void](Restart-OrbitAudio)
+            return 'Success - Loudness Equalisation is off and your sound devices are back as they were.'
+        }
+        $result = Invoke-OrbitSettingRestore -Name 'loudness-equalisation' -Label 'sound effects' -OnlyIfBackedUp:$OnlyIfBackedUp -Fallback {
+            foreach ($d in Get-OrbitActiveSpeakers) {
+                if ((Get-Item -LiteralPath $d.Fx -ErrorAction SilentlyContinue).GetValueNames() -contains $script:OrbitLeqValue) {
+                    Set-OrbitFxValue $d.Fx $script:OrbitLeqValue ([byte[]](0x0b,0,0,0,1,0,0,0,0,0,0,0)) 'Binary'
+                }
+            }
+        }
+        if ($result -like 'Success*') { [void](Restart-OrbitAudio); return 'Success - Loudness Equalisation is off and your sound devices are back as they were.' }
+        return $result
+    }
+    catch { return "Failed: $($_.Exception.Message)" }
+}
+
+# NTFS housekeeping. Last-access updates write a timestamp every time a file or folder is read;
+# 8.3 short names (PROGRA~1) are an extra name made for every new file, only old DOS software uses them.
+# Both are the values `fsutil behavior set disablelastaccess 1` / `disable8dot3 1` write.
+$script:OrbitFileSystem = 'HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem'
+
+function Disable-GuiLastAccessUpdates {
+    if (!(Assert-Admin)) { return 'Failed - run the app as Administrator' }
+    try {
+        Save-OrbitSettingBackup -Name 'ntfs-last-access' -Values @("$($script:OrbitFileSystem)|NtfsDisableLastAccessUpdate")
+        Set-OrbitRegDword $script:OrbitFileSystem 'NtfsDisableLastAccessUpdate' ([int]-2147483647)   # 0x80000001: user set, updates off
+        Write-Log 'NTFS last-access time updates turned off'
+        return 'Success - Windows will stop noting the time every file is opened. Restart your PC to apply.'
+    }
+    catch { return "Failed: $($_.Exception.Message)" }
+}
+
+function Restore-GuiLastAccessUpdates {
+    param([switch]$OnlyIfBackedUp)
+    if (!(Assert-Admin)) { return 'Failed - run the app as Administrator' }
+    try {
+        return Invoke-OrbitSettingRestore -Name 'ntfs-last-access' -Label 'last-access time' -OnlyIfBackedUp:$OnlyIfBackedUp -Fallback {
+            Set-OrbitRegDword $script:OrbitFileSystem 'NtfsDisableLastAccessUpdate' ([int]-2147483646)   # 0x80000002: Windows decides
+        }
+    }
+    catch { return "Failed: $($_.Exception.Message)" }
+}
+
+function Disable-GuiShortFileNames {
+    if (!(Assert-Admin)) { return 'Failed - run the app as Administrator' }
+    try {
+        Save-OrbitSettingBackup -Name 'ntfs-8dot3' -Values @("$($script:OrbitFileSystem)|NtfsDisable8dot3NameCreation")
+        Set-OrbitRegDword $script:OrbitFileSystem 'NtfsDisable8dot3NameCreation' 1
+        Write-Log 'NTFS 8.3 short name creation turned off'
+        return 'Success - new files no longer get an old-style short name. Files you already have keep theirs. Restart your PC to apply.'
+    }
+    catch { return "Failed: $($_.Exception.Message)" }
+}
+
+function Restore-GuiShortFileNames {
+    param([switch]$OnlyIfBackedUp)
+    if (!(Assert-Admin)) { return 'Failed - run the app as Administrator' }
+    try {
+        return Invoke-OrbitSettingRestore -Name 'ntfs-8dot3' -Label 'short file name' -OnlyIfBackedUp:$OnlyIfBackedUp -Fallback {
+            Set-OrbitRegDword $script:OrbitFileSystem 'NtfsDisable8dot3NameCreation' 2
         }
     }
     catch { return "Failed: $($_.Exception.Message)" }
