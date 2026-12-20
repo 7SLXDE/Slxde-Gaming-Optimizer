@@ -71,7 +71,6 @@ function Assert-Admin { $true }
 function Write-Log { param($Message, $Level) }
 function Write-Host { }
 function Update-OrbitLiveSetting { param([string]$Name) if ($script:OrbitLiveSettings -contains $Name) { $script:live += $Name } }
-function Test-OrbitAmdSoftware { $true }
 
 $alias = @{ SUB_USB = '2a737441-1930-4402-8d77-b2bebba308a3'; USBSELECTIVE = '48e6b7a6-50f5-4782-a5d4-53bb8f07e226'; SUB_PCIEXPRESS = '501a4d13-42af-4429-9fd1-a8218c268e20'; ASPM = 'ee12f906-d277-404b-b6da-e5fa1a576df5'; SUB_PROCESSOR = '54533251-82be-4824-96c1-47b60b740d00'; PERFBOOSTMODE = 'be337238-0d82-4146-a960-4f3749d470c7' }
 $balanced = '381b4222-f694-41f0-9685-ff5bb260df2e'; $custom = '11111111-2222-3333-4444-555555555555'; $high = '8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c'

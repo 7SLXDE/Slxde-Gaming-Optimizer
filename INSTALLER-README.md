@@ -9,9 +9,8 @@ The finished file to send to other Windows PCs is:
 1. Open the checked-out source folder.
 2. Double-click `BUILD-SETUP.bat`.
 3. Accept the official .NET 8 SDK or Inno Setup installation if either is missing.
-4. The AMD ADLX bridge also needs CMake + the Visual C++ x64 toolchain. If those are not installed, use the included GitHub Actions build (the Windows runner already has them).
-5. Wait for the installer folder to open.
-6. Send `Orbit-Tune-Setup.exe` to your friends.
+4. Wait for the installer folder to open.
+5. Send `Orbit-Tune-Setup.exe` to your friends.
 
 The resulting installer contains a self-contained Windows x64 build. Give users only `Orbit-Tune-Setup.exe`; they do not need the source, the .NET SDK, or Inno Setup.
 

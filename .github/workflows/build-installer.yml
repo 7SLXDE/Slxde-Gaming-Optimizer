@@ -46,7 +46,7 @@ jobs:
           node Tests/ReleaseUiSmoke.cjs
           if ($LASTEXITCODE -ne 0) { throw 'UI action validation failed.' }
 
-      - name: Build app, AMD bridge and installer
+      - name: Build app and installer
         shell: powershell
         run: |
           Set-Location $env:ORBIT_SOURCE_ROOT
@@ -56,9 +56,7 @@ jobs:
         shell: powershell
         run: |
           $installer = Join-Path $env:ORBIT_SOURCE_ROOT "artifacts\installer\Orbit-Tune-Setup.exe"
-          $bridge = Join-Path $env:ORBIT_SOURCE_ROOT "artifacts\publish\Tools\AMD\OrbitTune.AmdBridge.exe"
           if (!(Test-Path -LiteralPath $installer)) { throw "Orbit-Tune-Setup.exe was not created." }
-          if (!(Test-Path -LiteralPath $bridge)) { throw "The AMD ADLX bridge was not bundled into the published app." }
 
       - name: Upload installer artifact
         uses: actions/upload-artifact@v4

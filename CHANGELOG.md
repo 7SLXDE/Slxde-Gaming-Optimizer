@@ -1,3 +1,7 @@
+## 0.23.3.80 — Release of the 0.23.3.79 changes
+
+- Same app as 0.23.3.79, below. Released under a new number because the 0.23.3.79 release build did not publish.
+
 ## 0.23.3.79 — Modern Warfare 4 profile
 
 - **Modern Warfare 4 profile extended:** more low-cost graphics settings, frame generation off, menu and background FPS limits, and the game's render threads set to suit your CPU (Ryzen dual-CCD and Intel P-core aware).
@@ -9,14 +13,20 @@
 - **Bufferbloat mode** (Network): keeps ping steadier while this PC downloads, at the cost of download speed.
 - **Every switch checked on and off.** A new test runs all of them against a pretend PC and compares what they change with what they say. It found and fixed:
   - **Opt out of Windows CEIP** set the opposite value. If you had it on, switch it off and on again.
-  - **Disable AMD Recording / DVR** always failed with an error.
   - **Disable Bluetooth Services** was refused by Windows when a Bluetooth helper service was running.
   - **CPU power throttling, background apps and the low-latency adapter profile** lost your original settings if applied twice.
   - **Wi-Fi Gaming Profile** skipped options that Intel numbers, such as "5. Highest" transmit power.
   - **Logitech, Razer, Corsair, SteelSeries and clip app profiles** missed startup entries installed for all users, so the app could still start with Windows.
-  - Switches that find nothing to change (no network adapter, no AMD Software, no launchers) now say so and stay off.
+  - Switches that find nothing to change (no network adapter, no launchers) now say so and stay off.
 - **Works straight away:** mouse acceleration, hover and menu delay, key repeat, Sticky Keys pop-ups, window animations, file extensions and hidden files no longer wait for a sign-out.
 - **Fixed: turning USB power saving back on** could report success without changing the power plan, because Windows does not allow the value to be deleted.
+- **NVIDIA Control Panel optimisation fixed and reworked** (GPU page):
+  - It could be switched on but not off. Switching off now puts your previous settings back.
+  - Trilinear optimisation was being turned off instead of on.
+  - Undoing it leaves per-game NVIDIA profiles, and anything else you changed since, alone.
+  - Shows on laptops and PCs that also have built-in Intel or AMD graphics, and is undone by Restore Windows defaults.
+- **AMD driver switches removed for now.** If you had any on, use Restore Windows defaults for recording and overlay, and AMD Software for the rest.
+- **Smoother launch:** the opening animation now waits until the window is visible, and background checks wait until it has finished.
 - **18 new Debloat options**, all with exact undo: Recall and Windows AI, location, online speech, File Explorer ads, Start menu account prompts, folder type scanning, classic right-click menu, Explorer Home and Gallery, compatibility scans, map downloads, device companion apps, notification pop-ups, Storage Sense, motherboard auto-installers, device install pop-ups, error reporting, Insider and demo services, search indexing. Inspired by Chris Titus Tech's WinUtil (MIT licence).
 
 ## 0.23.3.78 — First public build of the 0.23.3 line

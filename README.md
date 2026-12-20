@@ -6,7 +6,7 @@ Orbit Tune is a free Windows 11 optimisation and diagnostic utility focused on c
 
 - Live CPU, GPU and memory monitoring
 - Windows gaming and power controls
-- GPU tools with a laptop-aware NVIDIA Gaming Optimisation profile, individual reversible NVIDIA driver controls and AMD ADLX controls
+- GPU tools with a laptop-aware NVIDIA Control Panel optimisation and individual reversible NVIDIA driver controls
 - Focused Network page with reversible adapter tuning, DNS controls and per-game traffic priority
 - Individual App Optimiser profiles with recognisable logos for Adobe Creative Cloud, Brave, Discord, Firefox, Chrome, Edge, OBS, Spotify, Steam, Streamlabs and supported gaming utilities. Discord includes reversible startup and session priority changes plus manual Overlay and Clips guidance.
 - Game configs with automatic backups

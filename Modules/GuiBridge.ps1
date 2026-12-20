@@ -570,6 +570,14 @@ function Restore-GuiWindowsDefaults {
         Invoke-OrbitRestoreStep 'Background app permissions' { Restore-GuiBackgroundApps }
     }
 
+    Invoke-OrbitRestoreStep 'NVIDIA driver settings' { Restore-OrbitNvidiaAll }
+    # These two switches were removed in 0.23.3.79; this still undoes them for anyone who had them on.
+    foreach ($amdBackup in 'amd-recording-dvr', 'amd-radeon-overlay') {
+        if (Test-Path -LiteralPath (Join-Path (Get-OrbitSimpleBackupRoot) "$amdBackup.json")) {
+            Invoke-OrbitRestoreStep 'AMD Software settings' { if (Restore-OrbitRegBackup $amdBackup) { 'Success' } }
+        }
+    }
+
     # Location access is deliberately not touched: current builds never change it,
     # and forcing it to "Allow" would override the user's own privacy choice.
 
@@ -1109,63 +1117,25 @@ function Export-SlxdeNvidiaProfileSnapshot {
     Remove-Item -LiteralPath $Export.FullName -Force -ErrorAction SilentlyContinue
 }
 
-function Test-SlxdeNvidiaCompetitiveProfile {
-    param([Parameter(Mandatory = $true)][string]$SnapshotPath)
-
-    [xml]$Xml = Get-Content -LiteralPath $SnapshotPath -Raw
-    $Expected = @(
-        @{ Id = "274197361"; Value = "1" },
-        @{ Id = "6600001"; Value = "1" },
-        @{ Id = "13510289"; Value = "20" },
-        @{ Id = "1675263"; Value = "1" },
-        @{ Id = "11306135"; Value = "4294967295" },
-        @{ Id = "277041154"; Value = "0" },
-        @{ Id = "15151633"; Value = "1" },
-        @{ Id = "3066610"; Value = "1" }
-    )
-
-    $BaseProfile = @($Xml.ArrayOfProfile.Profile) |
-        Where-Object { [string]$_.ProfileName -eq "Base Profile" } |
-        Select-Object -First 1
-
-    if (!$BaseProfile) {
-        return $false
-    }
-
-    $WrittenSettings = @($BaseProfile.Settings.ProfileSetting)
-    foreach ($Setting in $Expected) {
-        $Match = $WrittenSettings | Where-Object {
-            [string]$_.SettingID -eq $Setting.Id -and
-            [string]$_.SettingValue -eq $Setting.Value
-        } | Select-Object -First 1
-
-        if (!$Match) {
-            return $false
-        }
-    }
-
-    return $true
-}
-
 function Apply-GuiNvidiaControlPanelOptimisation {
     try {
-        $Json = Set-GuiNvidiaGamingProfileState -Enabled $true
-        $Result = $Json | ConvertFrom-Json
+        $Result = Set-GuiNvidiaGamingProfileState -Enabled $true | ConvertFrom-Json
+        if (!$Result.success) { return "Failed: $($Result.message)" }
         return [string]$Result.message
     }
     catch {
-        return "NVIDIA optimisation failed: $($_.Exception.Message)"
+        return "Failed: $($_.Exception.Message)"
     }
 }
 
 function Restore-GuiNvidiaControlPanelProfile {
     try {
-        $Json = Set-GuiNvidiaGamingProfileState -Enabled $false
-        $Result = $Json | ConvertFrom-Json
+        $Result = Set-GuiNvidiaGamingProfileState -Enabled $false | ConvertFrom-Json
+        if (!$Result.success) { return "Failed: $($Result.message)" }
         return [string]$Result.message
     }
     catch {
-        return "NVIDIA profile restore failed: $($_.Exception.Message)"
+        return "Failed: $($_.Exception.Message)"
     }
 }
 
@@ -1174,12 +1144,12 @@ function Get-OrbitNvidiaControlDefinitions {
         [pscustomobject]@{ id='power-management'; name='Maximum performance power mode'; description='Keeps the NVIDIA GPU at higher clocks while 3D applications are running. Best used on desktops or manually per game on hot laptops.'; icon='bolt'; settingName='Power management mode'; settingId='274197361'; targetValue='1'; targetLabel='Prefer maximum performance' },
         [pscustomobject]@{ id='refresh-rate'; name='Highest available refresh rate'; description='Makes the NVIDIA driver prefer the highest refresh rate exposed for each game.'; icon='monitor'; settingName='Preferred refresh rate'; settingId='6600001'; targetValue='1'; targetLabel='Highest available' },
         [pscustomobject]@{ id='texture-quality'; name='High-performance texture filtering'; description="Uses NVIDIA's performance texture-filtering preset globally. Image quality can be slightly reduced."; icon='gpu'; settingName='Texture filtering - Quality'; settingId='13510289'; targetValue='20'; targetLabel='High performance' },
-        [pscustomobject]@{ id='shader-cache'; name='Enable shader cache'; description='Allows compiled shaders to be cached so supported games can avoid repeated compilation stutter.'; icon='disk'; settingName='Shader Cache'; settingId='1675263'; targetValue='1'; targetLabel='Enabled' },
+        [pscustomobject]@{ id='shader-cache'; name='Enable shader cache'; description='Allows compiled shaders to be cached so supported games can avoid repeated compilation stutter.'; icon='disk'; settingName='Shader Cache'; settingId='1675263'; targetValue='1'; targetLabel='Enabled'; driverDefault=$true },
         [pscustomobject]@{ id='shader-cache-size'; name='Unlimited shader cache size'; description='Removes the NVIDIA driver cache-size cap. Use Driver Default instead if storage space is tight.'; icon='disk'; settingName='Shader disk cache maximum size'; settingId='11306135'; targetValue='4294967295'; targetLabel='Unlimited' },
-        [pscustomobject]@{ id='fps-limiter'; name='Disable NVIDIA driver FPS cap'; description='Leaves frame limiting to the game, Reflex, or a dedicated per-game limiter.'; icon='games'; settingName='Frame Rate Limiter'; settingId='277041154'; targetValue='0'; targetLabel='Disabled' },
+        [pscustomobject]@{ id='fps-limiter'; name='Disable NVIDIA driver FPS cap'; description='Leaves frame limiting to the game, Reflex, or a dedicated per-game limiter.'; icon='games'; settingName='Frame Rate Limiter'; settingId='277041154'; targetValue='0'; targetLabel='Disabled'; driverDefault=$true },
         [pscustomobject]@{ id='vsync'; name='Force V-Sync off'; description='Forces the global NVIDIA profile to keep V-Sync off. Leave this unmanaged if you use a G-SYNC setup that relies on driver V-Sync.'; icon='monitor'; settingName='Vertical Sync'; settingId='11041231'; targetValue='138504007'; targetLabel='Off' },
         [pscustomobject]@{ id='anisotropic-sample'; name='Anisotropic sample optimisation'; description='Reduces some texture-filtering work for a small performance gain with a possible quality trade-off.'; icon='gpu'; settingName='Texture filtering - Anisotropic sample optimization'; settingId='15151633'; targetValue='1'; targetLabel='Enabled' },
-        [pscustomobject]@{ id='trilinear-optimisation'; name='Trilinear optimisation'; description='Allows the NVIDIA driver to use performance-oriented trilinear filtering optimisations.'; icon='gpu'; settingName='Texture filtering - Trilinear optimization'; settingId='3066610'; targetValue='1'; targetLabel='Enabled' }
+        [pscustomobject]@{ id='trilinear-optimisation'; name='Trilinear optimisation'; description='Allows the NVIDIA driver to use performance-oriented trilinear filtering optimisations.'; icon='gpu'; settingName='Texture filtering - Trilinear optimization'; settingId='3066610'; targetValue='0'; targetLabel='Enabled'; driverDefault=$true }
     )
 }
 
@@ -1238,7 +1208,7 @@ function Get-OrbitNvidiaGamingProfileAddedIds {
 
 function Save-OrbitNvidiaGamingProfileMarker {
     param(
-        [Parameter(Mandatory=$true)][string[]]$AddedIds,
+        [Parameter(Mandatory=$true)][AllowEmptyCollection()][string[]]$AddedIds,
         [Parameter(Mandatory=$true)][bool]$IsLaptop
     )
     $Data = [pscustomobject]@{
@@ -1282,65 +1252,124 @@ function Get-OrbitNvidiaBaseSettingMap {
     return $Map
 }
 
-function New-OrbitNvidiaManagedProfile {
-    param(
-        [Parameter(Mandatory=$true)][string]$Path,
-        [Parameter(Mandatory=$true)][string[]]$ManagedIds
-    )
-    $Definitions = @(Get-OrbitNvidiaControlDefinitions | Where-Object { $ManagedIds -contains $_.id })
-    $Lines = [System.Collections.Generic.List[string]]::new()
-    [void]$Lines.Add('<?xml version="1.0" encoding="utf-8"?>')
-    [void]$Lines.Add('<ArrayOfProfile><Profile><ProfileName>Base Profile</ProfileName><Executeables /><Settings>')
-    foreach ($Definition in $Definitions) {
-        $Name = [System.Security.SecurityElement]::Escape([string]$Definition.settingName)
-        [void]$Lines.Add("<ProfileSetting><SettingNameInfo>$Name</SettingNameInfo><SettingID>$($Definition.settingId)</SettingID><SettingValue>$($Definition.targetValue)</SettingValue><ValueType>Dword</ValueType></ProfileSetting>")
-    }
-    [void]$Lines.Add('</Settings><ExecutableFindFiles /></Profile></ArrayOfProfile>')
-    [System.IO.File]::WriteAllText($Path, ($Lines -join [Environment]::NewLine), [System.Text.UTF8Encoding]::new($false))
+function Get-OrbitNvidiaBaseSettingNodes {
+    param([Parameter(Mandatory=$true)][string]$SnapshotPath)
+    [xml]$Xml = Get-Content -LiteralPath $SnapshotPath -Raw
+    return @($Xml.SelectNodes("/ArrayOfProfile/Profile[ProfileName='Base Profile']/Settings/ProfileSetting"))
 }
 
-function Restore-OrbitNvidiaManagedBaseline {
-    param(
-        [Parameter(Mandatory=$true)][string]$WorkDir,
-        [Parameter(Mandatory=$true)][string]$BaselinePath
-    )
-    $ResetPath = Join-Path $WorkDir 'ResetBaseProfile.nip'
-    Invoke-SlxdeNvidiaProfileInspector -WorkDir $WorkDir -Arguments ('-silentImport -replaceImport "' + $ResetPath + '"')
-    Invoke-SlxdeNvidiaProfileInspector -WorkDir $WorkDir -Arguments ('-silentImport -replaceImport "' + $BaselinePath + '"')
+function Test-OrbitNvidiaValue {
+    # The driver leaves a setting out of its export when the value is the driver's own default.
+    param($Map, $Definition)
+    $Id = [string]$Definition.settingId
+    if ($Map.ContainsKey($Id)) { return $Map[$Id] -eq [string]$Definition.targetValue }
+    return [bool]$Definition.driverDefault
 }
 
-function Apply-OrbitNvidiaManagedIds {
+function Write-OrbitNvidiaBaseProfile {
+    param([Parameter(Mandatory=$true)][string]$Path, [AllowEmptyCollection()][string[]]$Settings)
+    $Text = '<?xml version="1.0" encoding="utf-8"?><ArrayOfProfile><Profile><ProfileName>Base Profile</ProfileName><Executeables /><Settings>' +
+        ($Settings -join '') + '</Settings><ExecutableFindFiles /></Profile></ArrayOfProfile>'
+    [System.IO.File]::WriteAllText($Path, $Text, [System.Text.UTF8Encoding]::new($false))
+}
+
+function Set-OrbitNvidiaManagedIds {
+    # Moves the driver from the settings Orbit manages now to the ones in -ManagedIds. Only NVIDIA's
+    # global (Base) profile is written. Per-game profiles and global settings Orbit does not manage
+    # keep whatever the user has now, even if they changed after Orbit saved its backup.
     param(
         [Parameter(Mandatory=$true)][string]$WorkDir,
         [Parameter(Mandatory=$true)][string]$BaselinePath,
-        [Parameter(Mandatory=$true)][string[]]$ManagedIds
+        [AllowEmptyCollection()][string[]]$PreviousIds = @(),
+        [AllowEmptyCollection()][string[]]$ManagedIds = @()
     )
-    Restore-OrbitNvidiaManagedBaseline -WorkDir $WorkDir -BaselinePath $BaselinePath
-    if ($ManagedIds.Count -eq 0) { return }
-    $ProfilePath = Join-Path (Get-OrbitNvidiaManagedRoot) 'managed-profile.nip'
-    New-OrbitNvidiaManagedProfile -Path $ProfilePath -ManagedIds $ManagedIds
-    Invoke-SlxdeNvidiaProfileInspector -WorkDir $WorkDir -Arguments ('-silentImport -mergeImport "' + $ProfilePath + '"')
+    $Root = Get-OrbitNvidiaManagedRoot
+    $BeforePath = Join-Path $Root 'before.nip'
+    $ImportPath = Join-Path $Root 'managed-profile.nip'
+    $VerifyPath = Join-Path $Root 'verify.nip'
+    $Definitions = @(Get-OrbitNvidiaControlDefinitions)
+    $Managed = @($Definitions | Where-Object { $ManagedIds -contains $_.id })
+    $Released = @($Definitions | Where-Object { $PreviousIds -contains $_.id -and $ManagedIds -notcontains $_.id })
+
+    Export-SlxdeNvidiaProfileSnapshot -WorkDir $WorkDir -Destination $BeforePath
+    $Before = @(Get-OrbitNvidiaBaseSettingNodes $BeforePath)
+    $Saved = @(Get-OrbitNvidiaBaseSettingNodes $BaselinePath)
+    $OurIds = @(@($Managed) + @($Released) | ForEach-Object { [string]$_.settingId })
+    $ReleasedIds = @($Released | ForEach-Object { [string]$_.settingId })
+
+    $Targets = @($Managed | ForEach-Object {
+        '<ProfileSetting><SettingNameInfo>{0}</SettingNameInfo><SettingID>{1}</SettingID><SettingValue>{2}</SettingValue><ValueType>Dword</ValueType></ProfileSetting>' -f
+            [System.Security.SecurityElement]::Escape([string]$_.settingName), $_.settingId, $_.targetValue
+    })
+    $Kept = @($Before | Where-Object { $OurIds -notcontains [string]$_.SettingID } | ForEach-Object { $_.OuterXml })
+    $GivenBack = @($Saved | Where-Object { $ReleasedIds -contains [string]$_.SettingID } | ForEach-Object { $_.OuterXml })
+
+    try {
+        if ($Released.Count -eq 0) {
+            if ($Targets.Count -eq 0) { return }
+            Write-OrbitNvidiaBaseProfile -Path $ImportPath -Settings $Targets
+            Invoke-SlxdeNvidiaProfileInspector -WorkDir $WorkDir -Arguments ('-silentImport -mergeImport "' + $ImportPath + '"')
+        }
+        else {
+            # Going back to "driver default" means removing a value, which only a replace can do.
+            Write-OrbitNvidiaBaseProfile -Path $ImportPath -Settings ($Kept + $GivenBack + $Targets)
+            Invoke-SlxdeNvidiaProfileInspector -WorkDir $WorkDir -Arguments ('-silentImport -replaceImport "' + $ImportPath + '"')
+        }
+
+        Export-SlxdeNvidiaProfileSnapshot -WorkDir $WorkDir -Destination $VerifyPath
+        $Now = Get-OrbitNvidiaBaseSettingMap -SnapshotPath $VerifyPath
+        $Was = Get-OrbitNvidiaBaseSettingMap -SnapshotPath $BeforePath
+        $Original = Get-OrbitNvidiaBaseSettingMap -SnapshotPath $BaselinePath
+        foreach ($Definition in $Managed) {
+            if (!(Test-OrbitNvidiaValue $Now $Definition)) { throw "The NVIDIA driver did not keep '$($Definition.name)'." }
+        }
+        foreach ($Definition in $Released) {
+            if ([string]$Now[[string]$Definition.settingId] -ne [string]$Original[[string]$Definition.settingId]) { throw "The NVIDIA driver did not put back '$($Definition.name)'." }
+        }
+        foreach ($Id in @($Was.Keys | Where-Object { $OurIds -notcontains $_ })) {
+            if ([string]$Now[$Id] -ne [string]$Was[$Id]) { throw "Another NVIDIA setting ($Id) changed unexpectedly." }
+        }
+    }
+    catch {
+        $Reason = $_.Exception.Message
+        Write-OrbitNvidiaBaseProfile -Path $ImportPath -Settings @($Before | ForEach-Object { $_.OuterXml })
+        Invoke-SlxdeNvidiaProfileInspector -WorkDir $WorkDir -Arguments ('-silentImport -replaceImport "' + $ImportPath + '"')
+        throw "$Reason Your previous NVIDIA settings were put back."
+    }
+    finally {
+        Remove-Item -LiteralPath $BeforePath, $ImportPath, $VerifyPath -Force -ErrorAction SilentlyContinue
+    }
 }
 
-function Test-OrbitNvidiaManagedState {
-    param(
-        [Parameter(Mandatory=$true)][string]$SnapshotPath,
-        [Parameter(Mandatory=$true)][string]$BaselinePath,
-        [Parameter(Mandatory=$true)][string[]]$ManagedIds
-    )
-    $Current = Get-OrbitNvidiaBaseSettingMap -SnapshotPath $SnapshotPath
-    $Baseline = Get-OrbitNvidiaBaseSettingMap -SnapshotPath $BaselinePath
-    foreach ($Definition in Get-OrbitNvidiaControlDefinitions) {
-        $SettingId = [string]$Definition.settingId
-        if ($ManagedIds -contains [string]$Definition.id) {
-            if (!$Current.ContainsKey($SettingId) -or $Current[$SettingId] -ne [string]$Definition.targetValue) { return $false }
-        }
-        elseif ($Baseline.ContainsKey($SettingId)) {
-            if (!$Current.ContainsKey($SettingId) -or $Current[$SettingId] -ne $Baseline[$SettingId]) { return $false }
-        }
-        elseif ($Current.ContainsKey($SettingId)) { return $false }
+function Save-OrbitNvidiaManagedIds {
+    param([Parameter(Mandatory=$true)][string]$BaselinePath, [AllowEmptyCollection()][string[]]$ManagedIds = @())
+    $StatePath = Join-Path (Get-OrbitNvidiaManagedRoot) 'managed.json'
+    if ($ManagedIds.Count -gt 0) {
+        [System.IO.File]::WriteAllText($StatePath, (ConvertTo-Json -InputObject @($ManagedIds) -Compress), [System.Text.UTF8Encoding]::new($false))
+        return
     }
-    return $true
+    Remove-Item -LiteralPath $StatePath, $BaselinePath, (Get-OrbitNvidiaGamingProfileMarkerPath) -Force -ErrorAction SilentlyContinue
+}
+
+function Get-OrbitNvidiaFailureJson {
+    # Keeps the controls on screen after a failed change instead of emptying the page.
+    param([string]$Message)
+    $State = Get-GuiNvidiaControlStateJson | ConvertFrom-Json
+    $State.success = $false
+    $State.message = $Message
+    return ($State | ConvertTo-Json -Depth 6 -Compress)
+}
+
+function Restore-OrbitNvidiaAll {
+    $Managed = @(Get-OrbitNvidiaManagedIds)
+    if ($Managed.Count -eq 0) { return 'Skipped - Orbit Tune is not managing any NVIDIA settings.' }
+    try {
+        $BaselinePath = Join-Path (Get-OrbitNvidiaManagedRoot) 'baseline.nip'
+        Set-OrbitNvidiaManagedIds -WorkDir (Initialize-SlxdeNvidiaProfileInspector) -BaselinePath $BaselinePath -PreviousIds $Managed
+        Save-OrbitNvidiaManagedIds -BaselinePath $BaselinePath
+        return 'Success - your previous NVIDIA driver settings were restored.'
+    }
+    catch { return "Failed: $($_.Exception.Message)" }
 }
 
 function Get-GuiNvidiaControlStateJson {
@@ -1356,8 +1385,9 @@ function Get-GuiNvidiaControlStateJson {
         $Managed = @(Get-OrbitNvidiaManagedIds)
         $IsLaptop = [bool](Test-OrbitNvidiaLaptop)
         $ProfileIds = @(Get-OrbitNvidiaGamingProfileIds -IsLaptop $IsLaptop)
-        $MissingProfileIds = @($ProfileIds | Where-Object { $Managed -notcontains $_ })
-        $ProfileEnabled = ($ProfileIds.Count -gt 0 -and $MissingProfileIds.Count -eq 0)
+        # On means Orbit set it and the driver still has it, so a driver reset shows up as off.
+        $Active = @(Get-OrbitNvidiaControlDefinitions | Where-Object { $Managed -contains $_.id -and (Test-OrbitNvidiaValue $Map $_) } | ForEach-Object { $_.id })
+        $ProfileEnabled = @($ProfileIds | Where-Object { $Active -notcontains $_ }).Count -eq 0
         $ProfileName = if ($IsLaptop) { 'Laptop gaming profile' } else { 'Desktop gaming profile' }
         $ProfileDescription = if ($IsLaptop) {
             'Applies the useful NVIDIA gaming defaults without globally forcing maximum-performance clocks, helping avoid unnecessary laptop heat.'
@@ -1378,7 +1408,7 @@ function Get-GuiNvidiaControlStateJson {
                 icon=$Definition.icon
                 current=$Current
                 target=$Definition.targetLabel
-                managed=($Managed -contains [string]$Definition.id)
+                managed=($Active -contains [string]$Definition.id)
                 recommended=($ProfileIds -contains [string]$Definition.id)
             }
         }
@@ -1414,7 +1444,6 @@ function Set-GuiNvidiaControlState {
         $WorkDir = Initialize-SlxdeNvidiaProfileInspector
         $Root = Get-OrbitNvidiaManagedRoot
         $BaselinePath = Join-Path $Root 'baseline.nip'
-        $StatePath = Join-Path $Root 'managed.json'
         $Previous = @(Get-OrbitNvidiaManagedIds)
 
         if (!(Test-Path -LiteralPath $BaselinePath)) {
@@ -1441,32 +1470,13 @@ function Set-GuiNvidiaControlState {
         $Next = @($Previous | Where-Object { $_ -ne $Setting })
         if ($Enabled) { $Next += $Setting }
         $Next = @($Next | Select-Object -Unique)
-        try {
-            Apply-OrbitNvidiaManagedIds -WorkDir $WorkDir -BaselinePath $BaselinePath -ManagedIds $Next
-            $VerifyPath = Join-Path $Root 'verify.nip'
-            Export-SlxdeNvidiaProfileSnapshot -WorkDir $WorkDir -Destination $VerifyPath
-            if (!(Test-OrbitNvidiaManagedState -SnapshotPath $VerifyPath -BaselinePath $BaselinePath -ManagedIds $Next)) { throw 'The NVIDIA driver did not retain the requested value.' }
-            Remove-Item -LiteralPath $VerifyPath -Force -ErrorAction SilentlyContinue
-        }
-        catch {
-            Apply-OrbitNvidiaManagedIds -WorkDir $WorkDir -BaselinePath $BaselinePath -ManagedIds $Previous
-            throw
-        }
-
-        if ($Next.Count -gt 0) {
-            [System.IO.File]::WriteAllText($StatePath, ($Next | ConvertTo-Json -Compress), [System.Text.UTF8Encoding]::new($false))
-        }
-        else {
-            Remove-Item -LiteralPath $StatePath -Force -ErrorAction SilentlyContinue
-            Remove-Item -LiteralPath (Join-Path $Root 'managed-profile.nip') -Force -ErrorAction SilentlyContinue
-            Remove-Item -LiteralPath (Get-OrbitNvidiaGamingProfileMarkerPath) -Force -ErrorAction SilentlyContinue
-            Remove-Item -LiteralPath $BaselinePath -Force -ErrorAction SilentlyContinue
-        }
-        $ResultMessage = if ($Enabled) { "$($Definition.name) applied and verified." } else { "$($Definition.name) restored to its saved baseline." }
+        Set-OrbitNvidiaManagedIds -WorkDir $WorkDir -BaselinePath $BaselinePath -PreviousIds $Previous -ManagedIds $Next
+        Save-OrbitNvidiaManagedIds -BaselinePath $BaselinePath -ManagedIds $Next
+        $ResultMessage = if ($Enabled) { "$($Definition.name) applied and verified." } else { "$($Definition.name) put back to your previous setting." }
         return Get-GuiNvidiaControlStateJson -Message $ResultMessage
     }
     catch {
-        return ([pscustomobject]@{ success=$false; available=$true; gpu='NVIDIA GPU'; items=@(); message="NVIDIA setting failed: $($_.Exception.Message)" } | ConvertTo-Json -Depth 6 -Compress)
+        return Get-OrbitNvidiaFailureJson "NVIDIA setting failed: $($_.Exception.Message)"
     }
 }
 
@@ -1483,7 +1493,6 @@ function Set-GuiNvidiaGamingProfileState {
         $WorkDir = Initialize-SlxdeNvidiaProfileInspector
         $Root = Get-OrbitNvidiaManagedRoot
         $BaselinePath = Join-Path $Root 'baseline.nip'
-        $StatePath = Join-Path $Root 'managed.json'
         $Previous = @(Get-OrbitNvidiaManagedIds)
         $IsLaptop = [bool](Test-OrbitNvidiaLaptop)
         $ProfileIds = @(Get-OrbitNvidiaGamingProfileIds -IsLaptop $IsLaptop)
@@ -1499,7 +1508,8 @@ function Set-GuiNvidiaGamingProfileState {
                 # v0.23.3.48 and earlier could leave a legacy full-profile backup marker.
                 # Honour it once so an upgrade never strands the user's old restore path.
                 if ($LegacyBackup -and (Test-Path -LiteralPath $LegacyBackup)) {
-                    Restore-OrbitNvidiaManagedBaseline -WorkDir $WorkDir -BaselinePath $LegacyBackup
+                    $LegacyIds = @(Get-OrbitNvidiaControlDefinitions | ForEach-Object { $_.id })
+                    Set-OrbitNvidiaManagedIds -WorkDir $WorkDir -BaselinePath $LegacyBackup -PreviousIds $LegacyIds
                     Remove-Item -LiteralPath $LegacyMarker -Force -ErrorAction SilentlyContinue
                     return Get-GuiNvidiaControlStateJson -Message 'Your previous NVIDIA driver profile was restored from the legacy Orbit Tune backup.'
                 }
@@ -1543,32 +1553,8 @@ function Set-GuiNvidiaGamingProfileState {
             $Next = @($Previous | Where-Object { $ProfileAdded -notcontains $_ })
         }
 
-        try {
-            Apply-OrbitNvidiaManagedIds -WorkDir $WorkDir -BaselinePath $BaselinePath -ManagedIds $Next
-            $VerifyPath = Join-Path $Root 'verify-profile.nip'
-            Export-SlxdeNvidiaProfileSnapshot -WorkDir $WorkDir -Destination $VerifyPath
-            if (!(Test-OrbitNvidiaManagedState -SnapshotPath $VerifyPath -BaselinePath $BaselinePath -ManagedIds $Next)) {
-                throw 'The NVIDIA driver did not retain the complete gaming profile.'
-            }
-            Remove-Item -LiteralPath $VerifyPath -Force -ErrorAction SilentlyContinue
-        }
-        catch {
-            Apply-OrbitNvidiaManagedIds -WorkDir $WorkDir -BaselinePath $BaselinePath -ManagedIds $Previous
-            throw
-        }
-
-        if ($Next.Count -gt 0) {
-            [System.IO.File]::WriteAllText(
-                $StatePath,
-                ($Next | ConvertTo-Json -Compress),
-                [System.Text.UTF8Encoding]::new($false)
-            )
-        }
-        else {
-            Remove-Item -LiteralPath $StatePath -Force -ErrorAction SilentlyContinue
-            Remove-Item -LiteralPath (Join-Path $Root 'managed-profile.nip') -Force -ErrorAction SilentlyContinue
-            Remove-Item -LiteralPath $BaselinePath -Force -ErrorAction SilentlyContinue
-        }
+        Set-OrbitNvidiaManagedIds -WorkDir $WorkDir -BaselinePath $BaselinePath -PreviousIds $Previous -ManagedIds $Next
+        Save-OrbitNvidiaManagedIds -BaselinePath $BaselinePath -ManagedIds $Next
 
         if ($Enabled) {
             Save-OrbitNvidiaGamingProfileMarker -AddedIds $ProfileAdded -IsLaptop $IsLaptop
@@ -1579,25 +1565,15 @@ function Set-GuiNvidiaGamingProfileState {
 
         if ($Enabled) {
             $Mode = if ($IsLaptop) { 'laptop-aware' } else { 'desktop maximum-performance' }
-            $Message = "NVIDIA gaming optimisation applied and verified ($Mode profile)."
+            $Message = "NVIDIA Control Panel optimisation applied and checked ($Mode profile)."
         }
         else {
-            $Message = 'NVIDIA gaming optimisation restored to the saved driver baseline.'
+            $Message = 'Your previous NVIDIA Control Panel settings were put back.'
         }
 
         return Get-GuiNvidiaControlStateJson -Message $Message
     }
     catch {
-        return ([pscustomobject]@{
-            success=$false
-            available=$true
-            gpu='NVIDIA GPU'
-            items=@()
-            profileEnabled=$false
-            isLaptop=$false
-            profileName=''
-            profileDescription=''
-            message="NVIDIA gaming optimisation failed: $($_.Exception.Message)"
-        } | ConvertTo-Json -Depth 6 -Compress)
+        return Get-OrbitNvidiaFailureJson "NVIDIA optimisation failed: $($_.Exception.Message)"
     }
 }

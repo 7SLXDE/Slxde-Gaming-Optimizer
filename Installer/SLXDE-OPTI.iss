@@ -4,7 +4,7 @@
 #define MyAppURL "https://orbittune.com"
 
 #ifndef MyAppVersion
-  #define MyAppVersion "0.23.3.79"
+  #define MyAppVersion "0.23.3.80"
 #endif
 
 #ifndef PublishDir
@@ -52,6 +52,9 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional shortcuts:"; Flags: checkedonce
+
+[InstallDelete]
+Type: filesandordirs; Name: "{app}\Tools\AMD"
 
 [Files]
 Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs

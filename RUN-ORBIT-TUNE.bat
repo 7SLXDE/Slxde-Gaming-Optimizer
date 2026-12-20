@@ -26,14 +26,6 @@ if not exist "%~dp0Gui\SlxdeOptimizer.App\SlxdeOptimizer.App.csproj" (
 set "ORBIT_PROJECT=%~dp0Gui\SlxdeOptimizer.App\SlxdeOptimizer.App.csproj"
 set "ORBIT_APP=%~dp0Gui\SlxdeOptimizer.App\bin\Release\net8.0-windows\OrbitTune.exe"
 
-if not exist "%~dp0Tools\AMD\OrbitTune.AmdBridge.exe" (
-    echo.
-    echo NOTE: Advanced AMD Adrenalin settings need the optional native bridge.
-    echo Run BUILD-AMD-BRIDGE.bat once if you want to use that page.
-    echo Orbit Tune will still run normally without it.
-    echo.
-)
-
 echo Preparing Orbit Tune...
 dotnet build "%ORBIT_PROJECT%" -c Release --nologo --verbosity minimal
 

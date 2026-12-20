@@ -173,22 +173,6 @@ if (Test-Path -LiteralPath $InstallerDir) {
 New-Item -ItemType Directory -Path $PublishDir -Force | Out-Null
 New-Item -ItemType Directory -Path $InstallerDir -Force | Out-Null
 
-$AmdBridgeBuilder = Join-Path $Root "Native\AmdAdlxBridge\Build-AmdBridge.ps1"
-if (!(Test-Path -LiteralPath $AmdBridgeBuilder)) {
-    throw "The AMD ADLX bridge build script is missing: $AmdBridgeBuilder"
-}
-
-Write-Host "Building the AMD ADLX driver-settings bridge..." -ForegroundColor Cyan
-& $AmdBridgeBuilder
-if ($LASTEXITCODE -ne 0) {
-    throw "The AMD ADLX bridge build failed with exit code $LASTEXITCODE."
-}
-
-$AmdBridgeExe = Join-Path $Root "Tools\AMD\OrbitTune.AmdBridge.exe"
-if (!(Test-Path -LiteralPath $AmdBridgeExe)) {
-    throw "The AMD ADLX bridge was not created: $AmdBridgeExe"
-}
-
 Write-Host "Publishing Orbit Tune $Version as a self-contained Windows app..." -ForegroundColor Cyan
 & dotnet.exe publish $Project `
     --configuration Release `
@@ -208,18 +192,6 @@ if ($LASTEXITCODE -ne 0) {
 $PublishedApp = Join-Path $PublishDir "OrbitTune.exe"
 if (!(Test-Path -LiteralPath $PublishedApp)) {
     throw "Publishing completed, but OrbitTune.exe was not created."
-}
-
-# The ADLX helper is generated immediately before publishing. MSBuild evaluates
-# wildcard Content items early enough that a newly-created executable can be
-# missed even though the other Tools\AMD files are copied. Place the verified
-# helper into the publish tree explicitly so every installer contains it.
-$PublishedAmdToolsDir = Join-Path $PublishDir "Tools\AMD"
-New-Item -ItemType Directory -Path $PublishedAmdToolsDir -Force | Out-Null
-$PublishedAmdBridge = Join-Path $PublishedAmdToolsDir "OrbitTune.AmdBridge.exe"
-Copy-Item -LiteralPath $AmdBridgeExe -Destination $PublishedAmdBridge -Force
-if (!(Test-Path -LiteralPath $PublishedAmdBridge)) {
-    throw "The AMD ADLX bridge could not be copied into the published app."
 }
 
 Write-Host "Building Orbit-Tune-Setup.exe..." -ForegroundColor Cyan

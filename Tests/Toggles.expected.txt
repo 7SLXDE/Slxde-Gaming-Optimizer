@@ -155,13 +155,6 @@
 [Disable Printing Services]
   HKLM:\SYSTEM\CurrentControlSet\Services\Spooler|Start: DWord:2 -> DWord:4
   service Spooler: Running -> Stopped
-[Disable AMD Recording / DVR]
-  HKCU:\Software\AMD\DVR|DvrEnabled: (not set) -> DWord:0
-  HKCU:\Software\AMD\DVR|HotkeysDisabled: (not set) -> DWord:1
-  HKLM:\SOFTWARE\AMD\DVR|DvrEnabled: (not set) -> DWord:0
-[Disable Radeon Overlay]
-  HKCU:\Software\AMD\CN\Performance|MetricsOverlayState: (not set) -> DWord:0
-  HKCU:\Software\AMD\DVR|ShowRSOverlay: (not set) -> String:false
 [App: Adobe]
   HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run|Adobe Creative Cloud: ExpandString:%ProgramFiles%\Adobe Creative Cloud.exe -> (not set)
 [App: Brave]

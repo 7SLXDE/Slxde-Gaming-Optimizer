@@ -82,8 +82,7 @@ public partial class WebMainWindow : Window
         "Disable-GuiDeliveryPeerSharing", "Restore-GuiDeliveryPeerSharing", "Get-GuiSimpleDisplayCheck", "Get-GuiSimpleDriverCheck",
         "Get-GuiVirtualizationSimpleStatus", "Open-GuiAudioEnhancements", "Get-GuiAppUpdates",
         "Disable-GuiWindowsCopilot", "Restore-GuiWindowsCopilot", "Disable-GuiBluetoothServices", "Restore-GuiBluetoothServices",
-        "Disable-GuiPrintingServices", "Restore-GuiPrintingServices", "Disable-GuiAmdRecordingDvr", "Restore-GuiAmdRecordingDvr",
-        "Disable-GuiRadeonOverlay", "Restore-GuiRadeonOverlay"
+        "Disable-GuiPrintingServices", "Restore-GuiPrintingServices"
     };
 
     private static readonly Dictionary<string, string> ManagedApplyKeys = new(StringComparer.OrdinalIgnoreCase)
@@ -105,7 +104,7 @@ public partial class WebMainWindow : Window
         ["Enable-GuiHiddenFiles"] = "hiddenFiles", ["Disable-GuiSearchHighlights"] = "searchHighlights", ["Disable-GuiTailoredExperiences"] = "tailoredExperiences",
         ["Disable-GuiFeedbackPrompts"] = "feedbackPrompts", ["Disable-GuiWindowsCopilot"] = "copilotOff", ["Disable-GuiBluetoothServices"] = "bluetoothOff", ["Disable-GuiPrintingServices"] = "printingOff",
         ["Disable-GuiCeipParticipation"] = "ceipOptOut", ["Disable-GuiInkingTypingData"] = "inkingTypingData", ["Set-GuiFastKeyboardRepeat"] = "keyboardRepeat",
-        ["Disable-GuiAmdRecordingDvr"] = "amdRecordingOff", ["Disable-GuiRadeonOverlay"] = "amdOverlayOff",
+        
         ["Disable-GuiMemoryIntegrity"] = "memoryIntegrityOff", ["Disable-GuiMultiplaneOverlay"] = "mpoOff", ["Disable-GuiLargeSendOffload"] = "lsoOff",
         ["Optimize-GuiAdobe"] = "appAdobe", ["Optimize-GuiBrave"] = "appBrave", ["Optimize-GuiChrome"] = "appChrome", ["Optimize-GuiEdge"] = "appEdge", ["Optimize-GuiFirefox"] = "appFirefox", ["Optimize-GuiSteam"] = "appSteam", ["Optimize-GuiStreamlabs"] = "appStreamlabs",
         ["Optimize-GuiDiscord"] = "appDiscord", ["Optimize-GuiObs"] = "appObs", ["Optimize-GuiBrowsers"] = "appBrowsers", ["Optimize-GuiLaunchers"] = "appLaunchers",
@@ -138,7 +137,7 @@ public partial class WebMainWindow : Window
         ["Restore-GuiFileExtensions"] = "fileExtensions", ["Restore-GuiHiddenFiles"] = "hiddenFiles", ["Restore-GuiSearchHighlights"] = "searchHighlights",
         ["Restore-GuiTailoredExperiences"] = "tailoredExperiences", ["Restore-GuiFeedbackPrompts"] = "feedbackPrompts", ["Restore-GuiWindowsCopilot"] = "copilotOff", ["Restore-GuiBluetoothServices"] = "bluetoothOff", ["Restore-GuiPrintingServices"] = "printingOff",
         ["Restore-GuiCeipParticipation"] = "ceipOptOut", ["Restore-GuiInkingTypingData"] = "inkingTypingData", ["Restore-GuiFastKeyboardRepeat"] = "keyboardRepeat",
-        ["Restore-GuiAmdRecordingDvr"] = "amdRecordingOff", ["Restore-GuiRadeonOverlay"] = "amdOverlayOff",
+        
         ["Restore-GuiMemoryIntegrity"] = "memoryIntegrityOff", ["Restore-GuiMultiplaneOverlay"] = "mpoOff", ["Restore-GuiLargeSendOffload"] = "lsoOff",
         ["Restore-GuiAdobe"] = "appAdobe", ["Restore-GuiBrave"] = "appBrave", ["Restore-GuiChrome"] = "appChrome", ["Restore-GuiEdge"] = "appEdge", ["Restore-GuiFirefox"] = "appFirefox", ["Restore-GuiSteam"] = "appSteam", ["Restore-GuiStreamlabs"] = "appStreamlabs",
         ["Restore-GuiDiscord"] = "appDiscord", ["Restore-GuiObs"] = "appObs", ["Restore-GuiBrowsers"] = "appBrowsers", ["Restore-GuiLaunchers"] = "appLaunchers",
@@ -264,8 +263,10 @@ public partial class WebMainWindow : Window
                 // Give the page one more frame to paint before showing the window.
                 await Task.Delay(60);
                 SetCloaked(false);
+                // The page holds its launch animation until the window can actually be seen.
+                Post(new { type = "windowShown" });
             };
-            Browser.Source = new Uri("https://orbit.local/index.html?rev=20261210-78");
+            Browser.Source = new Uri("https://orbit.local/index.html?rev=20261216-79");
         }
         catch
         {
@@ -289,12 +290,14 @@ public partial class WebMainWindow : Window
             {
                 case "ready":
                     _webReady = true;
-                    _ = Task.Run(TaskbarBatteryService.RefreshAfterUpdate);
-                    var snapshot = ReadSystemSnapshot();
+                    // Read the PC details off the window's own thread, and leave the heavier checks
+                    // until the launch animation has finished, so it stays smooth.
+                    var snapshot = await Task.Run(ReadSystemSnapshot);
                     Post(new { type = "system", payload = snapshot });
+                    await Task.Delay(2600);
+                    _ = Task.Run(TaskbarBatteryService.RefreshAfterUpdate);
                     await PushNetworkStateAsync();
                     await PushTelemetryAsync();
-                    await PushAmdStateAsync();
                     await PushNvidiaStateAsync();
                     _telemetryTimer.Start();
                     _performanceSessionTimer.Start();
@@ -368,25 +371,6 @@ public partial class WebMainWindow : Window
             case "analyse":
                 await RunAllowedActionAsync(id, "Get-GuiGamingAnalysis");
                 break;
-            case "amd":
-                if (!AmdAdlxService.TryOpenAdrenalin())
-                    Post(new { type = "result", id, ok = false, message = "AMD Software: Adrenalin Edition was not found." });
-                else Post(new { type = "result", id, ok = true, message = "Opened AMD Software." });
-                return;
-            case "amdScan":
-                await PushAmdStateAsync(id);
-                return;
-            case "amdSet":
-                var amd = new AmdAdlxService(_runner);
-                string setting = GetString(message, "setting");
-                bool enabled = GetBool(message, "enabled");
-                Post(new { type = "busy", id, value = true });
-                var amdResult = await amd.SetManagedAsync(setting, enabled);
-                Post(new { type = "busy", id, value = false });
-                bool amdControlsAvailable = amdResult.Success && amdResult.Items.Any(item => item.Value >= 0);
-                Post(new { type = "amdState", available = amdControlsAvailable, bridgeAvailable = amd.IsBridgeAvailable, items = ToWebAmdItems(amdResult.Items), managed = amd.ReadManagedStates(), message = amdResult.Message });
-                Post(new { type = "result", id, ok = amdResult.Success, message = amdResult.Message });
-                return;
             case "nvidiaOpen":
                 if (!TryOpenNvidiaApp())
                     Post(new { type = "result", id, ok = false, message = "NVIDIA App was not found in its standard install folder." });
@@ -624,30 +608,6 @@ public partial class WebMainWindow : Window
         Close();
     }
 
-    private async Task PushAmdStateAsync(string id = "")
-    {
-        var service = new AmdAdlxService(_runner);
-        if (!service.IsBridgeAvailable)
-        {
-            const string missingBridgeMessage = "This source test build does not contain the native AMD helper. BUILD-SETUP.bat creates and bundles it automatically in the full Windows installer.";
-            Post(new { type = "amdState", available = false, bridgeAvailable = false, items = Array.Empty<object>(), managed = service.ReadManagedStates(), message = missingBridgeMessage });
-            if (id.Length > 0) Post(new { type = "result", id, ok = false, message = missingBridgeMessage });
-            return;
-        }
-        var result = await service.ScanAsync();
-        bool controlsAvailable = result.Success && result.Items.Any(item => item.Value >= 0);
-        string message = result.Message;
-        if (result.Success && !controlsAvailable)
-        {
-            string codes = string.Join(", ", result.Items.Select(item => item.Code).Distinct().OrderBy(code => code));
-            message = "AMD ADLX loaded, but the installed driver exposed no compatible 3D controls" +
-                      (codes.Length > 0 ? $" (driver result {codes})" : string.Empty) +
-                      ". Install or repair the full current AMD Software: Adrenalin Edition package, then retry detection.";
-        }
-        Post(new { type = "amdState", available = controlsAvailable, bridgeAvailable = true, items = ToWebAmdItems(result.Items), managed = service.ReadManagedStates(), message });
-        if (id.Length > 0) Post(new { type = "result", id, ok = result.Success, message = result.Message });
-    }
-
     private static readonly HashSet<string> NvidiaSettingIds = new(StringComparer.OrdinalIgnoreCase)
     {
         "power-management", "refresh-rate", "texture-quality", "shader-cache", "shader-cache-size",
@@ -696,18 +656,6 @@ public partial class WebMainWindow : Window
         return false;
     }
 
-    private static object[] ToWebAmdItems(IEnumerable<AmdSettingResult> items) => items.Select(item => (object)new
-    {
-        id = item.Id,
-        gpu = item.Gpu,
-        name = item.Name,
-        desired = item.Desired,
-        current = item.Current,
-        status = item.Status,
-        value = item.Value,
-        code = item.Code
-    }).ToArray();
-
     private async Task<(bool Ok, string Message)> PushCleanupStateAsync()
     {
         string json = await _runner.RunFunctionAsync("ALL", "Get-GuiCleanupScanJson");
@@ -752,7 +700,7 @@ public partial class WebMainWindow : Window
     private static object ReadSystemSnapshot()
     {
         string cpu = ReadWmiValue("Win32_Processor", "Name", "Unknown CPU");
-        string gpu = ReadWmiValue("Win32_VideoController", "Name", "Unknown GPU");
+        string gpu = ReadGpuName();
         string windows = $"Windows {Environment.OSVersion.Version.Build}";
         try
         {
@@ -777,7 +725,7 @@ public partial class WebMainWindow : Window
         return new
         {
             cpu = CleanHardwareName(cpu), gpu = CleanHardwareName(gpu), memory = $"{Math.Max(1, Math.Round(ramGb)):0} GB", windows,
-            version = Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "0.23.3.79",
+            version = Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "0.23.3.80",
             administrator = new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator),
             performanceMode = PerformanceModeEnabled(), performanceSessionActive = PerformanceSessionEnabled(), backupCount = BackupCount(), managed = ReadManagedStates(), antiCheats = DetectAntiCheats(), autostart = AutostartEnabled()
         };
@@ -919,6 +867,20 @@ public partial class WebMainWindow : Window
             return searcher.Get().Cast<ManagementObject>().Select(x => x[property]?.ToString()).FirstOrDefault(x => !string.IsNullOrWhiteSpace(x)) ?? fallback;
         }
         catch { return fallback; }
+    }
+
+    // Many laptops list the built-in Intel or AMD graphics first, so prefer the gaming card.
+    private static string ReadGpuName()
+    {
+        try
+        {
+            using var searcher = new ManagementObjectSearcher("SELECT Name FROM Win32_VideoController");
+            return searcher.Get().Cast<ManagementObject>().Select(x => x["Name"]?.ToString() ?? "").Where(x => x.Trim().Length > 0)
+                .OrderBy(x => System.Text.RegularExpressions.Regex.IsMatch(x, "NVIDIA|GeForce", System.Text.RegularExpressions.RegexOptions.IgnoreCase) ? 0
+                    : System.Text.RegularExpressions.Regex.IsMatch(x, @"Radeon.*\bRX\b|\bArc\b.*\d", System.Text.RegularExpressions.RegexOptions.IgnoreCase) ? 1 : 2)
+                .FirstOrDefault() ?? "Unknown GPU";
+        }
+        catch { return "Unknown GPU"; }
     }
 
     private static string CleanHardwareName(string value) => value.Replace("(R)", "", StringComparison.OrdinalIgnoreCase)
